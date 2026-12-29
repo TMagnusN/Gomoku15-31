@@ -1,0 +1,54 @@
+ℹ [30/58] Replayed Gomoku.Openings.H9
+info: Gomoku/Openings/H9.lean:10:0: Gomoku.win127 checked 567770 nodes with 1379 subproofs
+ℹ [38/58] Replayed Gomoku.Openings.SideReplies
+info: Gomoku/Openings/SideReplies.lean:15:0: Gomoku.Slant.answers03 checked 168108 nodes with 402 subproofs
+info: Gomoku/Openings/SideReplies.lean:16:0: Gomoku.Slant.answers05 checked 107914 nodes with 260 subproofs
+info: Gomoku/Openings/SideReplies.lean:17:0: Gomoku.Slant.answers07 checked 5971 nodes with 13 subproofs
+info: Gomoku/Openings/SideReplies.lean:18:0: Gomoku.Slant.answers09 checked 2410 nodes with 6 subproofs
+info: Gomoku/Openings/SideReplies.lean:19:0: Gomoku.Slant.answers11 checked 47 nodes with 0 subproofs
+info: Gomoku/Openings/SideReplies.lean:20:0: Gomoku.Slant.answers13 checked 3 nodes with 0 subproofs
+info: Gomoku/Openings/SideReplies.lean:21:0: Gomoku.Slant.answers15 checked 4 nodes with 0 subproofs
+info: Gomoku/Openings/SideReplies.lean:22:0: Gomoku.Slant.answers17 checked 1 nodes with 0 subproofs
+info: Gomoku/Openings/SideReplies.lean:23:0: Gomoku.Slant.answers07b checked 210 nodes with 0 subproofs
+ℹ [42/58] Replayed Gomoku.Openings.Ring2
+info: Gomoku/Openings/Ring2.lean:10:0: Gomoku.win142 checked 126129 nodes with 301 subproofs
+info: Gomoku/Openings/Ring2.lean:11:0: Gomoku.win143 checked 139257 nodes with 338 subproofs
+info: Gomoku/Openings/Ring2.lean:12:0: Gomoku.win144 checked 115546 nodes with 273 subproofs
+ℹ [44/58] Replayed Gomoku.Openings.Ring3
+info: Gomoku/Openings/Ring3.lean:10:0: Gomoku.win157 checked 92397 nodes with 219 subproofs
+info: Gomoku/Openings/Ring3.lean:11:0: Gomoku.win158 checked 89699 nodes with 212 subproofs
+info: Gomoku/Openings/Ring3.lean:12:0: Gomoku.win159 checked 95737 nodes with 227 subproofs
+info: Gomoku/Openings/Ring3.lean:13:0: Gomoku.win160 checked 83738 nodes with 195 subproofs
+ℹ [46/58] Replayed Gomoku.Openings.Ring4
+info: Gomoku/Openings/Ring4.lean:10:0: Gomoku.win172 checked 60349 nodes with 143 subproofs
+info: Gomoku/Openings/Ring4.lean:11:0: Gomoku.win173 checked 72531 nodes with 172 subproofs
+info: Gomoku/Openings/Ring4.lean:12:0: Gomoku.win174 checked 65195 nodes with 152 subproofs
+info: Gomoku/Openings/Ring4.lean:13:0: Gomoku.win175 checked 61522 nodes with 149 subproofs
+info: Gomoku/Openings/Ring4.lean:14:0: Gomoku.win176 checked 69610 nodes with 164 subproofs
+ℹ [48/58] Replayed Gomoku.Openings.Ring5
+info: Gomoku/Openings/Ring5.lean:10:0: Gomoku.win187 checked 62028 nodes with 143 subproofs
+info: Gomoku/Openings/Ring5.lean:11:0: Gomoku.win188 checked 53750 nodes with 128 subproofs
+info: Gomoku/Openings/Ring5.lean:12:0: Gomoku.win189 checked 50267 nodes with 118 subproofs
+info: Gomoku/Openings/Ring5.lean:13:0: Gomoku.win190 checked 50042 nodes with 116 subproofs
+info: Gomoku/Openings/Ring5.lean:14:0: Gomoku.win191 checked 43026 nodes with 103 subproofs
+info: Gomoku/Openings/Ring5.lean:15:0: Gomoku.win192 checked 40180 nodes with 94 subproofs
+ℹ [50/58] Replayed Gomoku.Openings.Ring6
+info: Gomoku/Openings/Ring6.lean:10:0: Gomoku.win202 checked 41608 nodes with 98 subproofs
+info: Gomoku/Openings/Ring6.lean:11:0: Gomoku.win203 checked 45811 nodes with 108 subproofs
+info: Gomoku/Openings/Ring6.lean:12:0: Gomoku.win204 checked 44297 nodes with 104 subproofs
+info: Gomoku/Openings/Ring6.lean:13:0: Gomoku.win205 checked 42214 nodes with 100 subproofs
+info: Gomoku/Openings/Ring6.lean:14:0: Gomoku.win206 checked 34476 nodes with 82 subproofs
+info: Gomoku/Openings/Ring6.lean:15:0: Gomoku.win207 checked 28578 nodes with 68 subproofs
+info: Gomoku/Openings/Ring6.lean:16:0: Gomoku.win208 checked 27817 nodes with 69 subproofs
+ℹ [52/58] Replayed Gomoku.Openings.Ring7
+info: Gomoku/Openings/Ring7.lean:10:0: Gomoku.win217 checked 37779 nodes with 87 subproofs
+info: Gomoku/Openings/Ring7.lean:11:0: Gomoku.win218 checked 37917 nodes with 88 subproofs
+info: Gomoku/Openings/Ring7.lean:12:0: Gomoku.win219 checked 37277 nodes with 88 subproofs
+info: Gomoku/Openings/Ring7.lean:13:0: Gomoku.win220 checked 36614 nodes with 86 subproofs
+info: Gomoku/Openings/Ring7.lean:14:0: Gomoku.win221 checked 29958 nodes with 69 subproofs
+info: Gomoku/Openings/Ring7.lean:15:0: Gomoku.win222 checked 24157 nodes with 59 subproofs
+info: Gomoku/Openings/Ring7.lean:16:0: Gomoku.win223 checked 22147 nodes with 54 subproofs
+info: Gomoku/Openings/Ring7.lean:17:0: Gomoku.win224 checked 23200 nodes with 58 subproofs
+✔ [54/58] Built Gomoku.Encoding (1.8s)
+✔ [56/58] Built Gomoku (1.7s)
+Build completed successfully (58 jobs).

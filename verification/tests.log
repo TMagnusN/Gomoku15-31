@@ -1,0 +1,2 @@
+lake env lean -DwarningAsError=true Tests.lean
+Exit 0

@@ -1,0 +1,12 @@
+name = "gomoku"
+version = "1.0.0"
+defaultTargets = ["Gomoku"]
+moreLeanArgs = ["-j1", "-s65536", "-DwarningAsError=true"]
+
+[[input_dir]]
+name = "strategies"
+path = "data"
+
+[[lean_lib]]
+name = "Gomoku"
+needs = ["strategies"]
