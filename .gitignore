@@ -4,4 +4,23 @@ work/
 *.ilean
 *.olean.*
 *.exe
+
+# Research artifacts kept locally only
+ug-ref/
 __pycache__/
+*.log
+solver/logs/
+solver/campaign/logs/
+solver/campaign/state*.json
+solver/campaign/*.pid
+solver/campaign/*.lock
+solver/campaign/STOP
+solver/campaign/work/
+solver/repair/STOP
+# compiled Rust solver binaries (extensionless files directly in solver/)
+/solver/*
+!/solver/*.rs
+!/solver/*.py
+!/solver/*.md
+!/solver/*.patch
+!/solver/*/

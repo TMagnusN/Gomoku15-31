@@ -1,0 +1,469 @@
+#!/usr/bin/env python3
+"""
+Gomoku15-31 Threat-Space Forced-Corridor + Exact Cost-DP Repair Engine.
+- Uses v295_dfpn_vct for ultra-fast full-board threat-space corridor discovery (ALL 225 White replies!).
+- Uses v298_hyper_solver for exact ply-31/ply-33 refutation and endgame exact cost DP (cost < 30).
+- Runs detached, saves resumable state to corridor_state.json, updates STATUS.md every ~2 min.
+- Stops automatically at 2027-01-01 00:00:00 UTC+8 (epoch 1798732800), on STOP file, or on finding a complete < 30 root candidate.
+"""
+
+import json, os, subprocess, sys, time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone, timedelta
+
+TZ8 = timezone(timedelta(hours=8))
+STOP_EPOCH = 1798732800  # 2027-01-01 00:00:00 UTC+8
+EXC_LIMIT = 30
+
+ROOT = "/workspace/gomoku15-research"
+RDIR = f"{ROOT}/solver/repair"
+V295 = f"{ROOT}/ug-ref/engine/bin/gomoku_v295_dfpn_vct"
+V298 = f"{ROOT}/ug-ref/engine/bin/gomoku_v298_hyper_solver"
+STATE_PATH = f"{RDIR}/corridor_state.json"
+STATUS_PATH = f"{RDIR}/STATUS.md"
+CAND_PATH = f"{RDIR}/CANDIDATE.json"
+STOP_PATH = f"{RDIR}/STOP"
+
+def now_str():
+    return datetime.now(TZ8).strftime("%Y-%m-%d %H:%M:%S UTC+8")
+
+def c(i):
+    return chr(65 + (i % 15)) + str((i // 15) + 1)
+
+def near_k(stones, occ, k=2):
+    res = set()
+    for s in stones:
+        r0, c0 = divmod(s, 15)
+        for dr in range(-k, k + 1):
+            for dc in range(-k, k + 1):
+                r, cc = r0 + dr, c0 + dc
+                if 0 <= r < 15 and 0 <= cc < 15:
+                    idx = r * 15 + cc
+                    if idx not in occ:
+                        res.add(idx)
+    return sorted(res)
+
+def run_v295(B, W, turn, rem, sec=1, tt_bits=18, maxnodes=3_000_000):
+    cmd = [V295, "--attacker", "1", "--bset", ",".join(map(c, B)), "--wset", ",".join(map(c, W)),
+           "--turn", str(turn), "--rem-ply", str(rem), "--tt-bits", str(tt_bits),
+           "--max-sec", str(sec), "--maxnodes", str(maxnodes)]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=sec + 8)
+        out = p.stdout.strip()
+        line = out.splitlines()[-1] if out else ""
+        if "STATUS=PROVED" in line or "pn=0 " in line:
+            return "PROVED", line
+        if "STATUS=DISPROVED" in line or "STATUS=BOUNDED_FAIL" in line or "dn=0 " in line:
+            return "DISPROVED", line
+        return "OPEN", line
+    except subprocess.TimeoutExpired:
+        return "TIMEOUT", "TIMEOUT"
+
+def run_v298(B, W, turn, h, sec=15, tt_bits=19, maxnodes=25_000_000):
+    cmd = [V298, "--bset", ",".join(map(c, B)), "--wset", ",".join(map(c, W)),
+           "--turn", str(turn), "--horizon", str(h), "--tt-bits", str(tt_bits),
+           "--maxnodes", str(maxnodes)]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=sec)
+        out = p.stdout.strip()
+        if "answer=TRUE" in out:
+            return "TRUE", out
+        if "answer=FALSE" in out:
+            return "FALSE", out
+        return "UNK", out
+    except subprocess.TimeoutExpired:
+        return "TIMEOUT", f"TIMEOUT({sec}s)"
+
+def exact_endgame_cost(B, W, H, limit, depth=0):
+    """Exact full-board cost DP for ply >= 19 (H <= 13), returning (cost, move) if cost < limit else None."""
+    if limit <= 0:
+        return None
+    ans, _ = run_v298(B, W, 1, H, sec=10)
+    if ans == "TRUE":
+        return (0, None)
+    if limit == 1:
+        return None
+    if H == 1:
+        a3, _ = run_v298(B, W, 1, 3, sec=5)
+        return (1, "LAST") if a3 == "TRUE" else None
+    occ = set(B) | set(W)
+    empties = [i for i in range(225) if i not in occ]
+    # PASS-gate (v295 fast check, then v298 for non-proved? No: for H<=13, v298 is super fast!)
+    with ThreadPoolExecutor(max_workers=7) as ex:
+        pass_ok = [x for x, (a, _) in zip(empties, ex.map(lambda x: run_v298(B + [x], W, 1, H - 2, sec=8), empties)) if a != "FALSE"]
+    with ThreadPoolExecutor(max_workers=7) as ex:
+        p33_ok = [x for x, (a, _) in zip(pass_ok, ex.map(lambda x: run_v298(B + [x], W, 2, H + 1, sec=15), pass_ok)) if a == "TRUE"]
+    best = None
+    for x in p33_ok:
+        rem = [y for y in empties if y != x]
+        with ThreadPoolExecutor(max_workers=7) as ex:
+            fail_ys = [y for y, (a, _) in zip(rem, ex.map(lambda y: run_v298(B + [x], W + [y], 1, H - 2, sec=8), rem)) if a != "TRUE"]
+        if len(fail_ys) >= limit:
+            continue
+        total = 0
+        ok = True
+        for y in fail_ys:
+            sub = exact_endgame_cost(B + [x], W + [y], H - 2, limit - total, depth + 1)
+            if sub is None:
+                ok = False
+                break
+            total += sub[0]
+            if total >= limit:
+                ok = False
+                break
+        if ok and total < limit:
+            limit = total
+            best = (total, c(x))
+            if limit == 0:
+                break
+    return best
+
+class CorridorEngine:
+    def __init__(self):
+        self.nodes = {}
+        self.roots = []
+        self.stats = {"expanded": 0, "proved0": 0, "solved_lt30": 0, "dead": 0, "start_time": time.time()}
+        self.last_status_ts = 0
+        if os.path.exists(STATE_PATH):
+            with open(STATE_PATH) as f:
+                data = json.load(f)
+            self.nodes = data["nodes"]
+            self.roots = data["roots"]
+            self.stats = data.get("stats", self.stats)
+            print(f"[{now_str()}] Resumed {len(self.nodes)} nodes from {STATE_PATH}", flush=True)
+        else:
+            self.seed()
+
+    def add_black_node(self, nid, B, W, parent_move_id=None, depth_pen=0):
+        if nid in self.nodes:
+            return nid
+        ply = len(B) + len(W) + 1
+        self.nodes[nid] = {
+            "id": nid, "kind": "BLACK", "B": B, "W": W, "ply": ply, "H31": 32 - ply,
+            "parent": parent_move_id, "children": [], "status": "PENDING",
+            "cost": None, "best_move": None, "depth_pen": depth_pen, "note": ""
+        }
+        return nid
+
+    def add_move_node(self, mid, parent_bid, x, B, W, open_ys):
+        if mid in self.nodes:
+            return mid
+        ply = len(B) + len(W) + 1  # White's ply
+        self.nodes[mid] = {
+            "id": mid, "kind": "MOVE", "x": x, "x_coord": c(x), "B": B, "W": W, "ply": ply,
+            "parent": parent_bid, "children": [], "open_ys": open_ys,
+            "status": "OPEN", "cost": None, "note": f"open={len(open_ys)}"
+        }
+        self.nodes[parent_bid]["children"].append(mid)
+        for y in open_ys:
+            cid = f"{mid}__W_{c(y)}"
+            self.add_black_node(cid, B, W + [y], parent_move_id=mid, depth_pen=self.nodes[parent_bid]["depth_pen"] + len(open_ys) - 1)
+            self.nodes[mid]["children"].append(cid)
+        return mid
+
+    def seed(self):
+        # Seed Lean-certified roots from after02 (H8/I9)
+        seeds = [
+            ("alternative08", [112, 126, 141, 113], [128, 98, 143, 111], 0),
+            ("after08",       [112, 126, 141, 158], [128, 98, 143, 97],  1),
+            ("after06",       [112, 126, 141],      [128, 98, 143],      2),
+            ("after04",       [112, 126],           [128, 98],           3),
+        ]
+        for nid, B, W, pen in seeds:
+            self.add_black_node(nid, B, W, parent_move_id=None, depth_pen=pen)
+            self.roots.append(nid)
+        self.save()
+
+    def save(self):
+        tmp = STATE_PATH + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"roots": self.roots, "nodes": self.nodes, "stats": self.stats}, f)
+        os.replace(tmp, STATE_PATH)
+
+    def propagate(self, nid):
+        cur = nid
+        while cur is not None:
+            n = self.nodes[cur]
+            if n["kind"] == "MOVE":
+                # AND node: all children must be SOLVED with sum(cost) < EXC_LIMIT
+                costs = []
+                any_dead = False
+                all_solved = True
+                for cid in n["children"]:
+                    cn = self.nodes[cid]
+                    if cn["status"] == "DEAD":
+                        any_dead = True
+                        break
+                    elif cn["status"] == "SOLVED":
+                        costs.append(cn["cost"])
+                    else:
+                        all_solved = False
+                if any_dead or sum(costs) >= EXC_LIMIT:
+                    n["status"] = "DEAD"
+                    n["note"] = "pruned (dead child or sum>=30)"
+                    self.prune_subtree(cur)
+                elif all_solved:
+                    n["status"] = "SOLVED"
+                    n["cost"] = sum(costs)
+                    n["note"] = f"SOLVED cost={n['cost']}"
+                else:
+                    return
+                cur = n["parent"]
+            else:
+                # BLACK (OR) node: SOLVED if any child MOVE is SOLVED with cost < EXC_LIMIT
+                best = None
+                all_dead = len(n["children"]) > 0
+                for mid in n["children"]:
+                    mn = self.nodes[mid]
+                    if mn["status"] == "SOLVED":
+                        if best is None or mn["cost"] < best[0]:
+                            best = (mn["cost"], mn["x_coord"])
+                    if mn["status"] != "DEAD":
+                        all_dead = False
+                if best is not None:
+                    n["status"] = "SOLVED"
+                    n["cost"] = best[0]
+                    n["best_move"] = best[1]
+                    n["note"] = f"SOLVED cost={best[0]} via {best[1]}"
+                    self.prune_other_children(cur, best[1])
+                    if cur in self.roots and best[0] < EXC_LIMIT:
+                        self.record_candidate(cur)
+                elif all_dead and n["status"] == "EXPANDED":
+                    n["status"] = "DEAD"
+                    n["note"] = "all expanded moves dead"
+                else:
+                    return
+                cur = n["parent"]
+
+    def prune_subtree(self, nid):
+        for cid in self.nodes[nid].get("children", []):
+            cn = self.nodes[cid]
+            if cn["status"] in ("PENDING", "OPEN", "EXPANDED"):
+                cn["status"] = "PRUNED"
+                self.prune_subtree(cid)
+
+    def prune_other_children(self, bid, win_coord):
+        for mid in self.nodes[bid].get("children", []):
+            mn = self.nodes[mid]
+            if mn["x_coord"] != win_coord and mn["status"] not in ("SOLVED", "DEAD"):
+                mn["status"] = "PRUNED"
+                self.prune_subtree(mid)
+
+    def record_candidate(self, root_id):
+        n = self.nodes[root_id]
+        cand = {"time": now_str(), "root": root_id, "cost": n["cost"], "best_move": n["best_move"]}
+        with open(CAND_PATH, "w") as f:
+            json.dump(cand, f, indent=2)
+        print(f"\n*** CANDIDATE FOUND!! root={root_id} cost={n['cost']} via {n['best_move']} ***\n", flush=True)
+
+    def pick_next(self):
+        # Pick highest-priority PENDING BLACK node:
+        # 1. Lowest depth_pen (tightest forced corridors: 1-open before 2-open!)
+        # 2. Highest ply (deepest first, so we quickly reach ply 17/19 and prove or refute!)
+        cands = [n for n in self.nodes.values() if n["kind"] == "BLACK" and n["status"] == "PENDING"]
+        if not cands:
+            return None
+        cands.sort(key=lambda n: (n["depth_pen"], -n["ply"], n["id"]))
+        return cands[0]
+
+    def process_node(self, n):
+        nid = n["id"]
+        B, W, ply, H = n["B"], n["W"], n["ply"], n["H31"]
+        t0 = time.time()
+        print(f"[{now_str()}] Expanding {nid} (ply={ply}, H31={H}, pen={n['depth_pen']})", flush=True)
+
+        # Step A: Quick v295 ply-31 proof check (sec=5)
+        st, line = run_v295(B, W, 1, H, sec=5)
+        if st == "PROVED":
+            n["status"] = "SOLVED"
+            n["cost"] = 0
+            n["note"] = f"v295 PROVED ply-31 ({time.time()-t0:.1f}s)"
+            self.stats["proved0"] += 1
+            print(f"  -> PROVED ply-31 (cost=0)! {line}", flush=True)
+            self.propagate(nid)
+            return
+
+        # Step B: If ply >= 19 (H <= 13), run EXACT full-board endgame cost DP!
+        if ply >= 19:
+            ans33, out33 = run_v298(B, W, 1, H + 2, sec=25)
+            if ans33 == "FALSE":
+                n["status"] = "DEAD"
+                n["note"] = "v298 FALSE at ply-33"
+                self.stats["dead"] += 1
+                print(f"  -> DEAD (v298 FALSE at H33={H+2})", flush=True)
+                self.propagate(nid)
+                return
+            res = exact_endgame_cost(B, W, H, EXC_LIMIT)
+            if res is not None:
+                n["status"] = "SOLVED"
+                n["cost"] = res[0]
+                n["best_move"] = res[1]
+                n["note"] = f"EXACT endgame cost={res[0]} via {res[1]}"
+                self.stats["solved_lt30"] += 1
+                print(f"  -> *** SOLVED ENDGAME cost={res[0]} via {res[1]}! ***", flush=True)
+                self.propagate(nid)
+                return
+            else:
+                n["status"] = "DEAD"
+                n["note"] = f"exact endgame cost >= {EXC_LIMIT}"
+                self.stats["dead"] += 1
+                print(f"  -> DEAD (exact endgame cost >= {EXC_LIMIT})", flush=True)
+                self.propagate(nid)
+                return
+
+        # Step C: Corridor expansion (ply <= 17):
+        # 1. If ply >= 15, quick v298 ply-33 refutation check (sec=8)
+        if ply >= 15:
+            ans33, _ = run_v298(B, W, 1, H + 2, sec=8)
+            if ans33 == "FALSE":
+                n["status"] = "DEAD"
+                n["note"] = f"v298 FALSE at H33={H+2}"
+                self.stats["dead"] += 1
+                print(f"  -> DEAD (v298 FALSE at H33={H+2})", flush=True)
+                self.propagate(nid)
+                return
+
+        occ = set(B) | set(W)
+        cands = near_k(occ, occ, k=2)
+        # Exclude known closed mainline moves at after08 (I8=113 -> after10 which is closed exact=30)
+        if nid == "after08":
+            cands = [x for x in cands if x != 113]
+        if nid == "after06":
+            cands = [x for x in cands if x not in (158, 113)]
+
+        # PASS-gate via v295 (turn=1, rem=H-2, sec=1)
+        pass_ok = []
+        with ThreadPoolExecutor(max_workers=7) as ex:
+            for x, (st_p, _) in zip(cands, ex.map(lambda x: run_v295(B + [x], W, 1, H - 2, sec=1), cands)):
+                if st_p == "PROVED":
+                    pass_ok.append(x)
+
+        if not pass_ok:
+            n["status"] = "DEAD"
+            n["note"] = "no near2 move passed ply-31 PASS-gate"
+            self.stats["dead"] += 1
+            print(f"  -> DEAD (0/{len(cands)} passed PASS-gate)", flush=True)
+            self.propagate(nid)
+            return
+
+        # For each PASS-winning move, count open White replies across ALL empty squares!
+        move_open = []
+        for x in pass_ok:
+            occ_x = occ | {x}
+            emp_x = [i for i in range(225) if i not in occ_x]
+            with ThreadPoolExecutor(max_workers=7) as ex:
+                open_ys = [y for y, (st_y, _) in zip(emp_x, ex.map(lambda y: run_v295(B + [x], W + [y], 1, H - 2, sec=1), emp_x)) if st_y != "PROVED"]
+            if len(open_ys) == 0:
+                # ZERO-EXCEPTION PLY-31 WIN!!
+                n["status"] = "SOLVED"
+                n["cost"] = 0
+                n["best_move"] = c(x)
+                n["note"] = f"FULL-BOARD 0-open ply-31 WIN via {c(x)}!"
+                self.stats["proved0"] += 1
+                print(f"  -> *** FULL-BOARD PLY-31 WIN (cost=0) via B:{c(x)}! ***", flush=True)
+                self.propagate(nid)
+                return
+            # Re-verify open_ys with slightly longer v295 (sec=3) if len <= 4 so we don't chase easily-proved replies!
+            if len(open_ys) <= 4:
+                still_open = []
+                with ThreadPoolExecutor(max_workers=7) as ex:
+                    for y, (st_y, _) in zip(open_ys, ex.map(lambda y: run_v295(B + [x], W + [y], 1, H - 2, sec=3), open_ys)):
+                        if st_y != "PROVED":
+                            still_open.append(y)
+                open_ys = still_open
+                if len(open_ys) == 0:
+                    n["status"] = "SOLVED"
+                    n["cost"] = 0
+                    n["best_move"] = c(x)
+                    n["note"] = f"FULL-BOARD 0-open ply-31 WIN (3s) via {c(x)}!"
+                    self.stats["proved0"] += 1
+                    print(f"  -> *** FULL-BOARD PLY-31 WIN (cost=0, 3s) via B:{c(x)}! ***", flush=True)
+                    self.propagate(nid)
+                    return
+            move_open.append((len(open_ys), x, open_ys))
+
+        move_open.sort()
+        # Keep tightest corridors: all with open <= 2 (up to 6 moves), or top 3 with open <= 6
+        kept = [m for m in move_open if m[0] <= 2][:6]
+        if not kept:
+            kept = [m for m in move_open if m[0] <= 6][:3]
+
+        n["status"] = "EXPANDED"
+        self.stats["expanded"] += 1
+        summary = ", ".join(f"{c(x)}:{cnt}" for cnt, x, _ in move_open[:8])
+        n["note"] = f"pass={len(pass_ok)} top=[{summary}]"
+        print(f"  -> Expanded ({time.time()-t0:.1f}s): pass={len(pass_ok)}/{len(cands)}, keeping {len(kept)}: {summary}", flush=True)
+
+        if not kept:
+            n["status"] = "DEAD"
+            n["note"] += " (all >6 open)"
+            self.stats["dead"] += 1
+            self.propagate(nid)
+            return
+
+        for cnt, x, open_ys in kept:
+            mid = f"{nid}__B_{c(x)}"
+            self.add_move_node(mid, nid, x, B + [x], W, open_ys)
+
+    def write_status(self):
+        counts = {}
+        for n in self.nodes.values():
+            if n["kind"] == "BLACK":
+                counts[n["status"]] = counts.get(n["status"], 0) + 1
+        root_lines = []
+        for r in self.roots:
+            rn = self.nodes[r]
+            root_lines.append(f"- `{r}` (ply {rn['ply']}): status=`{rn['status']}`, cost=`{rn['cost']}`, note: {rn['note']}")
+        cand_txt = "NONE"
+        if os.path.exists(CAND_PATH):
+            with open(CAND_PATH) as f:
+                cand_txt = f.read().strip()
+        txt = f"""# Repair Campaign Status
+
+Last updated: {now_str()}
+Phase: Threat-Space Forced-Corridor + Exact Endgame Cost-DP Explorer (`corridor_engine.py`)
+Running processes: `corridor_engine.py` (PID {os.getpid()}, detached, log: `solver/repair/corridor_engine.log`, 7 workers, auto-stops 2027-01-01 00:00 UTC+8)
+
+## Completed Full-Board Exact Closure (Solver-Only, ALL 225 squares, zero near2 restriction)
+- **Ply 11..31 (`after10`, `after12`, `after14`, `after16`, `after18`)**: Exact full-board min cost = **30**. Any reduction below 30 must branch at ply 9 or earlier (`alternative08`, `after08`, `after06`, `after04`, `after02`).
+
+## Corridor Explorer Live Progress (Solver-Only)
+- BLACK nodes: {counts} (total={sum(counts.values())})
+- Stats: expanded={self.stats['expanded']}, proved0={self.stats['proved0']}, solved_lt30={self.stats['solved_lt30']}, dead={self.stats['dead']}
+- Roots:
+{chr(10).join(root_lines)}
+
+## Candidate Alert (`CANDIDATE.json`)
+{cand_txt}
+
+## Lean-Verified Status
+- Baseline 30 exceptions/diagonal (120 total) intact. Nothing new Lean-verified yet.
+"""
+        with open(STATUS_PATH, "w") as f:
+            f.write(txt)
+        self.last_status_ts = time.time()
+
+    def run(self):
+        self.write_status()
+        while True:
+            if time.time() >= STOP_EPOCH:
+                print(f"[{now_str()}] Reached hard deadline 2027-01-01 00:00 UTC+8. Stopping.", flush=True)
+                break
+            if os.path.exists(STOP_PATH):
+                print(f"[{now_str()}] STOP file detected. Stopping.", flush=True)
+                break
+            if os.path.exists(CAND_PATH):
+                print(f"[{now_str()}] CANDIDATE found! Stopping engine for verification.", flush=True)
+                break
+            n = self.pick_next()
+            if n is None:
+                print(f"[{now_str()}] Queue exhausted!", flush=True)
+                break
+            self.process_node(n)
+            self.save()
+            if time.time() - self.last_status_ts >= 90:
+                self.write_status()
+        self.write_status()
+
+if __name__ == "__main__":
+    CorridorEngine().run()

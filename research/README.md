@@ -1,0 +1,146 @@
+# Gomoku15-31 research notes: ply-35 relaxation and the ply-33 exception search
+
+This directory records the local research done on top of commit `ddb251d`
+("Prove a 33-ply Gomoku win and bound the 31-ply exceptions in Lean").
+It keeps two kinds of result apart:
+
+- **Lean-verified**: checked by the Lean kernel in this repository.
+- **Solver-only**: produced by search programs (the Rust tools in `solver/` and the
+  third-party UnknownGlyph engines). None of these has been encoded in Lean.
+
+## Summary
+
+| Result | Status |
+|---|---|
+| `Gomoku.at_most_120_exceptions`: one strategy wins by ply 31 except on at most 120 White histories (30 per diagonal reply), and `Gomoku.first_player_wins : Force 33 Turn.black empty empty` | Lean-verified (unchanged baseline) |
+| `Gomoku.at_most_96_exceptions_ply35`: one strategy wins by ply 31 except on at most 96 White histories (24 per diagonal reply), and every exception wins by ply 35; `at_most_96_exceptions_ply35_bound : Force 35 .black empty empty` | Lean-verified (new in this branch) |
+| A ply-33 strategy with fewer than 30 exceptions per diagonal | **Not found.** Not proved impossible either. |
+
+The ply-35 theorem relaxes the deadline on exception lines from ply 33 to ply 35.
+It does **not** improve the ply-33 result.
+
+Verification run on 2027-01-01 (UTC+8), after deleting the build outputs of the nine changed files so they were rebuilt:
+
+```
+lake --no-cache --wfail build                 # exit 0, Build completed successfully (58 jobs)
+lake env lean -DwarningAsError=true Audit.lean # exit 0, "27 project modules, 7185 theorems ... No project axioms. All theorem dependencies passed."
+lake env lean -DwarningAsError=true Tests.lean # exit 0
+```
+
+The new theorems depend only on `propext`, `Classical.choice` and `Quot.sound`.
+The changed files contain no `sorry`, `native_decide` or declared axioms.
+
+## Lean changes (+422 / -2 over 9 files)
+
+The two deleted lines are `end Gomoku.Rules` and `end Gomoku`, which were moved to the end of their files. No existing theorem was changed.
+
+| File | +/- | Added declarations and meaning |
+|---|---|---|
+| `Gomoku/Quota.lean` | +21/-1 | `QuotaWith e n b w c`: the quota predicate with a parameter `e` for the extra Black stones allowed on exception lines (`e = 1` is ply 33, `e = 2` is ply 35). `QuotaWith.win`: such a quota implies `Wins (n + e)`. |
+| `Gomoku/Ending.lean` | +52/-0 | `Step.keepWith`: carries a `QuotaWith` bound back across one forced main-line step. `checkWith e`: Boolean checker for endgame trees whose leaves may use `e + 1` stones. `soundWith`: the checker is sound for `QuotaWith`. |
+| `Gomoku/Endgame.lean` | +73/-0 | `ending35`: the final endgame tree with two branches changed. After `W: K9` the count drops from 6 exceptions to 1, and after `W: J9` from 3 to 2. `ending35_count : Ending.count 7 ending35 = 24`. |
+| `Gomoku/Openings/I9.lean` | +11/-0 | `final_quota_ply35 : QuotaWith 2 7 after18.black after18.white 24`, and `diagonal_quota_ply35 : QuotaWith 2 15 (bit 112) (bit 128) 24`, which carries it back along the diagonal main line. |
+| `Gomoku/Symmetry.lean` | +33/-0 | `diagonalWith`: transports the diagonal bound to all four diagonal replies (96, 98, 126, 128) for `QuotaWith`. |
+| `Gomoku/Encoding.lean` | +34/-0 | `histories_from_empty_with`: lifts `QuotaWith` from the bit encoding to board coordinates (`FewLateWith`). |
+| `Gomoku/Exceptions.lean` | +148/-1 | `ByHistoryWith extraPlies` and `FewLateWith extraPlies n c`: history-level versions in which exception lines may take `extraPlies` extra plies (`extraPlies = 4` is ply 35). Plus monotonicity, the on-time embedding, the constructors `early`/`extra`/`play`, and `FewLateWith.bound`, which turns the bound into `Force (2 * k + 1 + extraPlies)`. |
+| `Gomoku.lean` | +46/-0 | `opening_quota_ply35 : QuotaWith 2 16 0 0 96` (4 diagonals x 24), `at_most_96_exceptions_ply35`, and `at_most_96_exceptions_ply35_bound : Force 35 .black empty empty`. |
+| `Audit.lean` | +4/-0 | `#check`/`#print axioms` for the new theorems. |
+
+## Solver-only results (not Lean-verified)
+
+All of the following come from search programs. Where a scan says "full board", every empty square was tried as the Black candidate. Where it says "near2", only empty squares within Chebyshev distance 2 of an existing stone were tried.
+
+### Backward-from-exceptions repair (2026-12-31 19:33 to 2027-01-01 00:21 UTC+8)
+
+- The 30 exception histories of the diagonal strategy all pass through the ply-19 position after Black `H11`. There White `F11` leads to 27 exceptions and White `J11` to 3. `solver/repair/exceptions.json` lists 104 nodes of this exception tree, from ply 19 to ply 31.
+- Full-board scans of the main line, as recorded in `HANDOFF.md` at 2026-12-31 20:44 (UTC+8): at every Black decision from ply 11 through ply 31 (`after10` ... `after18`, including the 74 Black branch points below `after18`), the minimum exception cost is **30**.
+  - Ply 19: `H11` is the only full-board move that still wins by ply 33 (the record also lists `F9` and `H12` as unique ply-33 winners in their positions).
+  - Ply 17 (`after16`): only `G11` (cost 30) and `F10` (cost >= 30) win by ply 33.
+  - Ply 15 (`after14`): `E7` is the only ply-33 winner. Ply 13 (`after12`): `G8` is the only ply-33 winner.
+  - Ply 11 (`after10`): `J7` costs 30. `G7` leads to `W:G8, B:H9, W:F11`, where the last surviving candidate `B:J10` meets `W:F9` at cost >= 30.
+  - Recorded conclusion: on the diagonal opening `H8/I9`, any ply-33 reduction below 30 exceptions must change a Black move at **ply 9 or earlier**. The per-scan outputs of these full-board runs were not kept as separate files, so this rests on the notes and scripts.
+- `pos12_J8` after White `J9` (a ply-15 deviation under `alternative08`): the full-board ply-33 gate eliminated 188 of 211 Black moves. Five of the 23 survivors had 209 of 210 White replies proved at ply 31. Follow-ups left `H11/H10 + B:F9` with `W:E8` and `W:I12` open at ply 33, and refuted `H11/H10 + B:I12` and `K8/L8 + B:F9` at ply 33.
+- `alternative08 + B:H10` (ply 11): 214 of 216 White replies were proved at ply 31; `W:F8` and `W:J12` were left open.
+
+### Corridor engine (`solver/repair/corridor_engine.py`, 2026-12-31 20:38 to 2027-01-01 00:20:58 UTC+8)
+
+Final `solver/repair/corridor_state.json`:
+
+- 222 nodes. BLACK nodes: 18 EXPANDED, 91 PENDING, 25 DEAD (134 total). MOVE nodes: 88, all OPEN.
+- Stats: expanded 18, proved0 0, solved_lt30 0, dead 25.
+- Roots: `alternative08` (ply 9) EXPANDED. `after08` (ply 9), `after06` (ply 7) and `after04` (ply 5) were never expanded. `after02` was not a root.
+- `alternative08` kept only `B:H9`. The other listed candidates (`J7:3, F9:3, F11:3, H11:3, E8:4, H10:4, H7:5`, where the number is the count of open White replies) were not expanded.
+- The 25 DEAD leaves: 21 "v298 FALSE at ply-33", 3 "v298 FALSE at H33=17", 1 "exact endgame cost >= 30".
+- DEAD results were not propagated upward: all 88 MOVE nodes are still OPEN. Two BLACK positions have every kept move ending in a DEAD child, but that only rules out the moves the engine kept.
+- The 18 expansions took 12,248.5 s of wall time in total (about 3.40 h), with up to 7 workers.
+- Coverage limits: Black candidates come from the near2 neighbourhood only. A move is kept only if it passes a ply-31 check, and a timeout there is not a disproof. At most 6 moves are kept per position. So this unfinished search neither finds nor rules out a ply-33 strategy with fewer than 30 exceptions.
+
+### Enumeration campaign (`solver/campaign/driver.py`, 2026-12-30 23:40 to 2026-12-31 19:30 UTC+8)
+
+Final `state.json` (kept locally, 3.7 MB, not in this branch): 3,874 nodes from 41 seeded roots.
+
+| Status | Nodes |
+|---|---:|
+| PENDING | 1,893 |
+| PRUNED | 1,062 |
+| FALSE | 574 |
+| TRUE | 288 |
+| SPLIT | 57 |
+
+Nodes per root (roots with more than one node):
+
+| Root | Nodes | TRUE | FALSE | SPLIT | PRUNED | PENDING |
+|---|---:|---:|---:|---:|---:|---:|
+| `pos12_J8` | 1,306 | 87 | 237 | 7 | 817 | 158 |
+| `alt10_H11` | 582 | 35 | 14 | 11 | 0 | 522 |
+| `alt10_H10` | 545 | 63 | 157 | 13 | 59 | 253 |
+| `alt10_J8` | 411 | 9 | 0 | 9 | 0 | 393 |
+| `alt08_F9` | 404 | 52 | 32 | 10 | 0 | 310 |
+| `after08_H10` | 367 | 40 | 49 | 4 | 186 | 88 |
+| `alt10_F9` | 109 | 2 | 0 | 2 | 0 | 105 |
+| `a10_leaf14` | 61 | 0 | 61 | 0 | 0 | 0 |
+| `alt10_I11` | 57 | 0 | 0 | 1 | 0 | 56 |
+
+- `pos12_J8__W_J7` became TRUE at 18:33 (UTC+8) on 2026-12-31 through `B:H11` (proved ply 33). `pos12_J8__W_J9` was still SPLIT, with 61 Black children (2 SPLIT, 37 FALSE, 22 PENDING) and no TRUE child.
+- `events.jsonl` has 997 events: node_FALSE 525, node_TRUE 282, split_node 63, forced_white_split 63, propagate_FALSE 49, propagate_TRUE 6, plus 3 driver starts and 3 stops. It shows 13 gaps longer than 10 minutes, 18.1 h in total, out of a 19.83 h span, which matches the machine being suspended.
+- Caveats: the driver splits nodes into near2 candidates (plus `A1` for White). A FALSE from `min_exc_v2` means no strategy below 30 exceptions was found among near2 candidates. These labels are not full-board refutations, and no campaign result is Lean-verified.
+- No `CANDIDATE` file was ever written by either search.
+
+## Timeline (UTC+8)
+
+- 2026-12-29 22:04: upstream commit `ddb251d`.
+- 2026-12-29 22:15 to 23:29: first Rust search tools written (`solver/*.rs`), with runs logged in `solver/logs/`.
+- 2026-12-30 19:13: exception deadline relaxed to ply 35. `min_exc_35.rs` written at 19:40. The ply-35 result with 96 exceptions was Lean-verified and saved as `solver/backup_ply35_96.patch`, which is byte-identical to the Lean diff in this branch.
+- 2026-12-30 20:08: `min_exc_v2.rs` written.
+- 2026-12-30 23:31: goal set back to ply 33 with fewer than 30 exceptions per diagonal, to run until 2027-01-01 00:00.
+- 2026-12-30 23:40 to 2026-12-31 19:30: enumeration campaign. Fair scheduling was added at 12:19 on 12-31.
+- 2026-12-31 19:30: campaign stopped, and the work switched to backward-from-exceptions repair plus threat-space search.
+- 2026-12-31 20:38 to 2027-01-01 00:20:58: corridor engine. It checks the deadline between expansions, so it stopped 21 minutes after 00:00.
+
+## Files in this branch
+
+- `research/README.md`: this write-up.
+- `research/HANDOFF.md`: the working handoff log, copied unchanged. Some of its status lines are stale; for example, `solver/repair/STATUS.md` still says the corridor engine is running.
+- `solver/*.rs`: 31 standalone Rust search tools, each compiled with `rustc -O` (rustc 1.85.1) as a check. Families:
+  - `solve.rs`: bitboard base; tests the 15 `afterJ5G4*` positions for a win in k = 4.
+  - `min_exc.rs`, `min_exc_v2.rs`, `min_exc_35.rs`: minimum-exception search. `min_exc_v2` takes `<label> <extra_k> <limit> <node_limit> <b_csv> <w_csv>`. `min_exc_35` adds `scan`/`move`/`sub` modes with a configurable `extra_k`.
+  - `fast_exc.rs`, `vct_exc.rs`: exception search restricted to threat (VCF/VCT) moves.
+  - `dfpn.rs`, `quiet_root.rs`, `sweep.rs`, `drill8.rs`, `drill8b.rs`, `drill9.rs`, `inspect_near.rs`, `alt_h7.rs`, `alt_h9.rs`, `alt_j5.rs`: df-pn searches on alternative lines.
+  - `probe.rs`, `probe2.rs`, `check16.rs`, `check18.rs`, `check18_fixed.rs`, `check_h4.rs`, `check_j6_f6.rs`, `check_after16_top.rs`, `check_after18_top3.rs`, `check_a16_140.rs`, `check_a16_140_138.rs`, `check_f7_and_scan.rs`, `drill_after16_f7.rs`, `audit_after16.rs`, `audit_after18.rs`: probes and audits of candidate moves at `after16`/`after18`, screening for four-threats and fast null-move wins before a min-exception evaluation.
+- `solver/campaign/`: `driver.py`, `README.md`, `STATUS.md`, `events.jsonl`.
+- `solver/repair/`: 30 Python scripts (full-board scans, drills and checks of individual candidates), `corridor_engine.py`, `exceptions.json`, `corridor_state.json`, `README.md`, `STATUS.md`, and four small logs.
+- The Python scripts call `../ug-ref/engine/bin/gomoku_v295_dfpn_vct`, `gomoku_v298_hyper_solver` and `solver/min_exc_v2`, and hard-code `ROOT = "/workspace/gomoku15-research"`.
+
+## Left out on purpose
+
+- Compiled binaries: the 31 Rust binaries (about 11-12 MB each) and the engine binaries.
+- `solver/logs/` (592 files, 1.3 MB) and `solver/campaign/logs/` (957 files).
+- `solver/campaign/state.json` (3.7 MB), `state.before_fair.json` (1.2 MB), `driver.before_fair.py`, lock/pid files and `__pycache__`.
+- `solver/backup_ply35_96.patch`: identical to the Lean diff of this branch.
+- `ug-ref/`: a checkout of the third-party repository [UnknownGlyph/gomoku15-exact-bounds](https://github.com/UnknownGlyph/gomoku15-exact-bounds) (MIT, commit `2d7ba66`), used only as an external solver.
+
+## Still open
+
+- Whether a ply-33 strategy with fewer than 30 exceptions per diagonal exists, in particular through a change at ply 9 or earlier: `alternative08` moves other than `H9`, `after08`, `after06`, `after04`, `after02`.
+- The 91 PENDING corridor nodes, and `pos12_J8` after White `J9`.
+- Any candidate would still need every legal White reply covered, distant squares included, and then a Lean proof.

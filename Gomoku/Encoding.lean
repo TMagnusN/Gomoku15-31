@@ -248,4 +248,38 @@ theorem histories_from_empty {k c : Nat} (h : Quota k 0 0 c) : FewLate k c empty
   rw [← blank]
   exact lift_quota h noFive
 
+
+private theorem lift_quotaWith {e n b w c : Nat} (h : QuotaWith e n b w c)
+    (safe : ¬ Gomoku.Five w) : FewLateWith (2 * e) n c (read b) (read w) := by
+  induction h with
+  | @early n b w win =>
+    cases n with
+    | zero => cases win
+    | succ k =>
+      exact FewLateWith.early (lift_win win safe (by omega))
+  | extra win =>
+    exact FewLateWith.extra (lift_win win safe (by omega))
+  | @play n b w x fees legal room quiet _ ih =>
+    obtain ⟨p, hp, rfl⟩ := decode legal.1
+    have free := (legal_iff b w p).mpr ⟨hp, legal⟩
+    refine FewLateWith.play fees (mt (five_iff w).mpr safe) free ?_ ?_
+    · obtain ⟨y, hy⟩ := room
+      obtain ⟨q, hq, rfl⟩ := decode hy.1
+      rw [place_read b hp]
+      exact ⟨q, (legal_iff _ _ _).mpr ⟨hq, hy⟩⟩
+    · intro q hq
+      rw [place_read b hp] at hq ⊢
+      obtain ⟨hq, hy⟩ := (legal_iff _ _ _).mp hq
+      rw [place_read w hq]
+      exact ih _ hy (quiet _ hy)
+
+theorem histories_from_empty_with {e k c : Nat} (h : QuotaWith e k 0 0 c) :
+    FewLateWith (2 * e) k c empty empty := by
+  have noFive : ¬ Gomoku.Five 0 := by
+    rintro ⟨i, _, stones⟩
+    have := stones (i % 225) (by simp [cells])
+    simp at this
+  rw [← blank]
+  exact lift_quotaWith h noFive
+
 end Gomoku.Rules

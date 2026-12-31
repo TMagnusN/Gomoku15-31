@@ -1,0 +1,87 @@
+[2026-12-31 20:38:51 UTC+8] Expanding alternative08 (ply=9, H31=23, pen=0)
+  -> Expanded (239.4s): pass=34/46, keeping 1: H9:2, J7:3, F9:3, F11:3, H11:3, E8:4, H10:4, H7:5
+[2026-12-31 20:42:51 UTC+8] Expanding alternative08__B_H9__W_F11 (ply=11, H31=21, pen=1)
+  -> Expanded (938.8s): pass=44/53, keeping 6: K6:1, H7:1, J7:1, H11:1, H6:2, F9:2, H10:2, E8:3
+[2026-12-31 20:58:29 UTC+8] Expanding alternative08__B_H9__W_F11__B_H11__W_H10 (ply=13, H31=19, pen=1)
+  -> Expanded (1462.6s): pass=22/53, keeping 4: K6:1, J7:1, F9:2, I12:2, E8:3, J13:3, D9:4, E9:4
+[2026-12-31 21:22:52 UTC+8] Expanding alternative08__B_H9__W_F11__B_H11__W_H10__B_J7__W_K6 (ply=15, H31=17, pen=1)
+  -> Expanded (107.2s): pass=16/65, keeping 2: F9:2, I12:2, E8:3, J13:3, D9:4, E9:4, H5:10, H7:10
+[2026-12-31 21:24:39 UTC+8] Expanding alternative08__B_H9__W_F11__B_H11__W_H10__B_K6__W_J7 (ply=15, H31=17, pen=1)
+  -> Expanded (77.3s): pass=10/65, keeping 2: F9:2, I12:2, E8:3, J13:3, D9:4, E9:4, H5:22, G6:22
+[2026-12-31 21:25:56 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6 (ply=13, H31=19, pen=1)
+  -> Expanded (2290.5s): pass=44/57, keeping 6: K6:1, J7:1, K8:1, H10:1, H11:1, G6:2, E8:2, F9:2
+[2026-12-31 22:04:07 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H10__W_H11 (ply=15, H31=17, pen=1)
+  -> Expanded (194.6s): pass=25/57, keeping 6: K6:1, J7:1, G6:2, F8:2, J9:2, I11:2, F5:3, E7:3
+[2026-12-31 22:07:22 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H10__W_H11__B_J7__W_K6 (ply=17, H31=15, pen=1)
+  -> DEAD (v298 FALSE at H33=17)
+[2026-12-31 22:07:34 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H10__W_H11__B_K6__W_J7 (ply=17, H31=15, pen=1)
+  -> DEAD (v298 FALSE at H33=17)
+[2026-12-31 22:07:42 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10 (ply=15, H31=17, pen=1)
+  -> Expanded (194.5s): pass=31/57, keeping 6: K6:1, J7:1, E8:1, F9:1, K10:1, G6:2, D9:2, J9:2
+[2026-12-31 22:10:57 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_E8__W_F9 (ply=17, H31=15, pen=1)
+  -> Expanded (544.2s): pass=17/63, keeping 4: K6:1, J7:1, G6:2, J9:2, F5:3, K10:3, J8:9, K8:12
+[2026-12-31 22:20:01 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_E8__W_F9__B_J7__W_K6 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:20:07 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_E8__W_F9__B_K6__W_J7 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:20:13 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_F9__W_E8 (ply=17, H31=15, pen=1)
+  -> Expanded (1063.2s): pass=24/63, keeping 6: K6:1, J7:1, D9:1, E9:1, K10:1, I12:1, J13:1, G6:2
+[2026-12-31 22:37:56 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_F9__W_E8__B_D9__W_E9 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:38:05 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_F9__W_E8__B_E9__W_D9 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:38:12 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_F9__W_E8__B_I12__W_J13 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:38:29 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_F9__W_E8__B_J7__W_K6 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:38:38 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_F9__W_E8__B_K10__W_J9 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:38:58 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_F9__W_E8__B_K6__W_J7 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:39:15 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_J7__W_K6 (ply=17, H31=15, pen=1)
+  -> Expanded (181.4s): pass=30/67, keeping 6: E8:1, F9:1, G6:2, D9:2, J9:2, K10:2, I12:2, J13:2
+[2026-12-31 22:42:16 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_J7__W_K6__B_E8__W_F9 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:42:22 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_J7__W_K6__B_F9__W_E8 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:42:31 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_K10__W_J9 (ply=17, H31=15, pen=1)
+  -> Expanded (169.4s): pass=24/66, keeping 4: K6:1, J7:1, F9:2, I12:2, E8:3, J13:3, D9:4, E9:4
+[2026-12-31 22:45:21 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_K10__W_J9__B_J7__W_K6 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:45:29 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_K10__W_J9__B_K6__W_J7 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:45:37 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_K6__W_J7 (ply=17, H31=15, pen=1)
+  -> Expanded (126.4s): pass=19/67, keeping 6: E8:1, F9:1, G6:2, D9:2, J9:2, I12:2, J13:2, F5:3
+[2026-12-31 22:47:44 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_K6__W_J7__B_E8__W_F9 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:47:49 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_H11__W_H10__B_K6__W_J7__B_F9__W_E8 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 22:48:06 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_J7__W_K6 (ply=15, H31=17, pen=1)
+  -> Expanded (231.1s): pass=39/67, keeping 6: J9:1, H10:1, H11:1, G6:2, E8:2, F9:2, K10:2, F5:3
+[2026-12-31 22:51:57 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_J7__W_K6__B_H10__W_H11 (ply=17, H31=15, pen=1)
+  -> DEAD (v298 FALSE at H33=17)
+[2026-12-31 22:52:10 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_J7__W_K6__B_H11__W_H10 (ply=17, H31=15, pen=1)
+  -> Expanded (555.4s): pass=30/67, keeping 6: E8:1, F9:1, G6:2, D9:2, J9:2, K10:2, I12:2, J13:2
+[2026-12-31 23:01:25 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_J7__W_K6__B_H11__W_H10__B_E8__W_F9 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 23:01:31 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_J7__W_K6__B_H11__W_H10__B_F9__W_E8 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 23:01:40 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_J7__W_K6__B_J9__W_K10 (ply=17, H31=15, pen=1)
+  -> Expanded (1611.3s): pass=35/72, keeping 6: F5:1, G6:1, J8:1, H10:1, J10:1, H11:1, J6:3, K8:3
+[2026-12-31 23:28:31 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_J7__W_K6__B_J9__W_K10__B_F5__W_G6 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 23:28:36 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_J7__W_K6__B_J9__W_K10__B_G6__W_F5 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 23:28:43 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_J7__W_K6__B_J9__W_K10__B_H10__W_H11 (ply=19, H31=13, pen=1)
+  -> DEAD (exact endgame cost >= 30)
+[2026-12-31 23:43:07 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_J7__W_K6__B_J9__W_K10__B_H11__W_H10 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 23:43:10 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_J7__W_K6__B_J9__W_K10__B_J10__W_J8 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 23:43:10 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_J7__W_K6__B_J9__W_K10__B_J8__W_J10 (ply=19, H31=13, pen=1)
+  -> DEAD (v298 FALSE at H33=15)
+[2026-12-31 23:43:17 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_K6__W_J7 (ply=15, H31=17, pen=1)
+  -> Expanded (665.8s): pass=32/67, keeping 5: H11:1, G6:2, E8:2, F9:2, J9:2, F5:3, D9:3, K10:3
+[2026-12-31 23:54:22 UTC+8] Expanding alternative08__B_H9__W_F11__B_H7__W_H6__B_K6__W_J7__B_H11__W_H10 (ply=17, H31=15, pen=1)
+  -> Expanded (1595.4s): pass=19/67, keeping 6: E8:1, F9:1, G6:2, D9:2, I12:2, J13:2, F5:3, K10:3
+[2027-01-01 00:20:58 UTC+8] Reached hard deadline 2027-01-01 00:00 UTC+8. Stopping.
