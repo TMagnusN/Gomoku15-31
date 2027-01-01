@@ -74,38 +74,85 @@ def run_v298(B, W, turn, h, sec=15, tt_bits=19, maxnodes=25_000_000):
     except subprocess.TimeoutExpired:
         return "TIMEOUT", f"TIMEOUT({sec}s)"
 
-def exact_endgame_cost(B, W, H, limit, depth=0):
-    """Exact full-board cost DP for ply >= 19 (H <= 13).
+def _memo_update(memo, key, lb=None, ub=None, move=None):
+    entry = memo.get(key)
+    if entry is None:
+        entry = {"lb": 0, "ub": None, "move": None}
+        memo[key] = entry
+    if lb is not None and lb > entry["lb"]:
+        entry["lb"] = lb
+    if ub is not None and (entry["ub"] is None or ub < entry["ub"]):
+        entry["ub"] = ub
+        entry["move"] = move
+    return entry
 
-    Returns a 3-tuple:
-      - ("SOLVED", cost, move) if a strategy with proven cost < limit is found
-      - ("LOWER_BOUND", None, None) only if every alternative is proven to have cost >= limit (or fail ply 33)
-      - ("UNKNOWN", None, None) if any sub-query returned TIMEOUT/UNK so no lower bound is proven
+def exact_endgame_bounds(B, W, H, limit, depth=0, memo=None):
+    """Exact full-board cost DP returning proven interval bounds (lb, ub, move).
+
+    Invariants:
+      - lb is an int >= 0 with proven true_cost(B, W, H) >= lb.
+      - ub is either None or an int >= lb with proven true_cost(B, W, H) <= ub
+        witnessed by move.
+      - When lb == ub, the exact minimum cost is proven.
     """
+    if memo is None:
+        memo = {}
+    key = (frozenset(B), frozenset(W), H)
+    entry = memo.get(key)
+    c_lb = entry["lb"] if entry is not None else 0
+    c_ub = entry["ub"] if entry is not None else None
+    c_move = entry["move"] if entry is not None else None
+
     if limit <= 0:
-        return ("LOWER_BOUND", None, None)
+        return (c_lb, c_ub, c_move)
+    if c_lb >= limit:
+        return (c_lb, c_ub, c_move)
+    if c_ub is not None and c_lb == c_ub:
+        return (c_lb, c_ub, c_move)
+
+    lb = c_lb
+    ub = c_ub
+    best_move = c_move
+
     ans, _ = run_v298(B, W, 1, H, sec=10)
     if ans == "TRUE":
-        return ("SOLVED", 0, None)
+        _memo_update(memo, key, lb=0, ub=0, move=None)
+        return (0, 0, None)
+    if ans == "FALSE":
+        lb = max(lb, 1)
+        _memo_update(memo, key, lb=lb)
+        if lb >= limit:
+            return (lb, ub, best_move)
     if limit == 1:
-        return ("LOWER_BOUND", None, None) if ans == "FALSE" else ("UNKNOWN", None, None)
+        return (lb, ub, best_move)
     if H == 1:
         a3, _ = run_v298(B, W, 1, 3, sec=5)
         if a3 == "TRUE":
-            return ("SOLVED", 1, "LAST")
+            if ub is None or 1 < ub:
+                ub = 1
+                best_move = "LAST"
+            _memo_update(memo, key, lb=lb, ub=ub, move=best_move)
+            return (lb, ub, best_move)
         if a3 == "FALSE":
-            return ("LOWER_BOUND", None, None)
-        return ("UNKNOWN", None, None)
+            lb = max(lb, limit)
+            _memo_update(memo, key, lb=lb)
+            return (lb, ub, best_move)
+        return (lb, ub, best_move)
 
     had_unknown = (ans != "FALSE")
+    orig_limit = limit
+    search_limit = min(limit, ub) if ub is not None else limit
+    if search_limit <= lb:
+        return (lb, ub, best_move)
+
     occ = set(B) | set(W)
     empties = [i for i in range(225) if i not in occ]
     with ThreadPoolExecutor(max_workers=7) as ex:
         pass_res = list(ex.map(lambda x: run_v298(B + [x], W, 1, H - 2, sec=8), empties))
-    # Only drop moves proven FALSE at the PASS-gate (when limit <= len(empties) - 1); keep TRUE/UNK/TIMEOUT.
+    # Only drop moves proven FALSE at the PASS-gate (when search_limit <= len(empties) - 1); keep TRUE/UNK/TIMEOUT.
     pass_ok = []
     for x, (a, _) in zip(empties, pass_res):
-        if a == "FALSE" and limit <= len(empties) - 1:
+        if a == "FALSE" and search_limit <= len(empties) - 1:
             continue
         pass_ok.append(x)
 
@@ -119,8 +166,10 @@ def exact_endgame_cost(B, W, H, limit, depth=0):
             # Never drop an unresolved Black move as refuted.
             had_unknown = True
 
-    best = None
     for x in p33_ok:
+        cur_limit = search_limit
+        if cur_limit <= lb:
+            break
         rem = [y for y in empties if y != x]
         with ThreadPoolExecutor(max_workers=7) as ex:
             y_res = list(ex.map(lambda y: run_v298(B + [x], W + [y], 1, H - 2, sec=8), rem))
@@ -132,38 +181,80 @@ def exact_endgame_cost(B, W, H, limit, depth=0):
             elif a != "TRUE":
                 unknown_ys.append(y)
         # Only proven-FALSE White replies count toward the exception cutoff.
-        if len(refuted_ys) >= limit:
+        if len(refuted_ys) >= cur_limit:
             continue
         if unknown_ys:
             # Unresolved White replies cannot be counted as exceptions and prevent proving SOLVED.
             had_unknown = True
             continue
-        total = 0
-        ok = True
-        for y in refuted_ys:
-            sub_st, sub_cost, _ = exact_endgame_cost(B + [x], W + [y], H - 2, limit - total, depth + 1)
-            if sub_st == "SOLVED":
-                total += sub_cost
-                if total >= limit:
-                    ok = False
-                    break
-            elif sub_st == "LOWER_BOUND":
-                ok = False
+        total_lb = 0
+        total_ub = 0
+        move_had_unknown = False
+        move_refuted = False
+        n_ref = len(refuted_ys)
+        for idx, y in enumerate(refuted_ys):
+            rem_after = n_ref - 1 - idx
+            # Each remaining refuted reply has proven cost >= 1.
+            # Prune only when proven LOWER bounds reach cur_limit.
+            sub_limit = cur_limit - total_lb - rem_after
+            if sub_limit <= 0:
+                move_refuted = True
                 break
-            else:
+            sub_lb, sub_ub, _ = exact_endgame_bounds(B + [x], W + [y], H - 2, sub_limit, depth + 1, memo=memo)
+            eff_lb = max(sub_lb, 1)
+            total_lb += eff_lb
+            if total_lb + rem_after >= cur_limit:
+                move_refuted = True
+                break
+            if sub_ub is None:
+                total_ub = None
+                move_had_unknown = True
+                break
+            if total_ub is not None:
+                total_ub += sub_ub
+                if sub_lb < sub_ub:
+                    move_had_unknown = True
+        if move_refuted:
+            continue
+        if total_ub is not None and total_ub < cur_limit:
+            if ub is None or total_ub < ub:
+                ub = total_ub
+                best_move = c(x)
+            search_limit = ub
+            _memo_update(memo, key, lb=lb, ub=ub, move=best_move)
+            if total_ub == 0:
+                _memo_update(memo, key, lb=0, ub=0, move=best_move)
+                return (0, 0, best_move)
+            if move_had_unknown:
                 had_unknown = True
-                ok = False
-                break
-        if ok and total < limit:
-            limit = total
-            best = (total, c(x))
-            if limit == 0:
-                break
-    if best is not None:
-        return ("SOLVED", best[0], best[1])
-    if had_unknown:
-        return ("UNKNOWN", None, None)
-    return ("LOWER_BOUND", None, None)
+        else:
+            had_unknown = True
+
+    if not had_unknown:
+        if ub is not None and ub < orig_limit:
+            lb = max(lb, ub)
+        else:
+            lb = max(lb, orig_limit)
+    _memo_update(memo, key, lb=lb, ub=ub, move=best_move)
+    return (lb, ub, best_move)
+
+def exact_endgame_cost(B, W, H, limit, depth=0, memo=None):
+    """Exact full-board cost DP for ply >= 19 (H <= 13).
+
+    Returns a 3-tuple:
+      - ("SOLVED", cost, move) only if exact minimal cost (lb == ub < limit) is proven
+      - ("UPPER_BOUND", (lb, ub), move) if a strategy with ub < limit is found while lb < ub
+      - ("LOWER_BOUND", None, None) only if proven lb >= limit
+      - ("UNKNOWN", None, None) if lb < limit and no strategy with ub < limit was found
+    """
+    lb, ub, move = exact_endgame_bounds(B, W, H, limit, depth=depth, memo=memo)
+    if lb >= limit:
+        return ("LOWER_BOUND", None, None)
+    if ub is not None and ub < limit:
+        if lb == ub:
+            return ("SOLVED", ub, move)
+        return ("UPPER_BOUND", (lb, ub), move)
+    return ("UNKNOWN", None, None)
 
 class CorridorEngine:
     def __init__(self):
@@ -188,7 +279,8 @@ class CorridorEngine:
         self.nodes[nid] = {
             "id": nid, "kind": "BLACK", "B": B, "W": W, "ply": ply, "H31": 32 - ply,
             "parent": parent_move_id, "children": [], "status": "PENDING",
-            "cost": None, "best_move": None, "depth_pen": depth_pen, "note": ""
+            "cost": None, "cost_lb": 0, "best_move": None, "depth_pen": depth_pen,
+            "incomplete_expansion": False, "note": ""
         }
         return nid
 
@@ -199,7 +291,7 @@ class CorridorEngine:
         self.nodes[mid] = {
             "id": mid, "kind": "MOVE", "x": x, "x_coord": c(x), "B": B, "W": W, "ply": ply,
             "parent": parent_bid, "children": [], "open_ys": open_ys,
-            "status": "OPEN", "cost": None, "note": f"open={len(open_ys)}"
+            "status": "OPEN", "cost": None, "cost_lb": 0, "note": f"open={len(open_ys)}"
         }
         self.nodes[parent_bid]["children"].append(mid)
         for y in open_ys:
@@ -227,9 +319,34 @@ class CorridorEngine:
             json.dump({"roots": self.roots, "nodes": self.nodes, "stats": self.stats}, f)
         os.replace(tmp, STATE_PATH)
 
+    def _node_lb(self, n):
+        if n["status"] == "DEAD":
+            return EXC_LIMIT
+        if n.get("cost_lb") is not None:
+            return n["cost_lb"]
+        if n["kind"] == "BLACK" and n["status"] == "SOLVED" and not n.get("children") and n.get("cost") is not None:
+            return n["cost"]
+        if n["kind"] == "MOVE" and n["status"] == "SOLVED" and n.get("cost") is not None:
+            return n["cost"]
+        return 0
+
+    def _has_pending(self, nid):
+        n = self.nodes[nid]
+        if n["status"] == "PENDING":
+            return True
+        if n["status"] in ("DEAD", "PRUNED", "UNKNOWN"):
+            return False
+        return any(self._has_pending(cid) for cid in n.get("children", []))
+
     def propagate(self, nid):
         start = self.nodes[nid]
         if start["kind"] == "BLACK":
+            if start["status"] == "DEAD":
+                start["cost_lb"] = EXC_LIMIT
+            elif start["status"] == "SOLVED" and not start.get("children") and start.get("cost") is not None:
+                if start.get("cost_lb") is None or start["cost_lb"] == 0:
+                    if "UPPER_BOUND" not in start.get("note", ""):
+                        start["cost_lb"] = start["cost"]
             if (
                 start["status"] == "SOLVED"
                 and nid in self.roots
@@ -243,54 +360,94 @@ class CorridorEngine:
         while cur is not None:
             n = self.nodes[cur]
             if n["kind"] == "MOVE":
-                # AND node: all children must be SOLVED with sum(cost) < EXC_LIMIT
-                costs = []
+                # AND node: prune only when proven lower bounds reach EXC_LIMIT;
+                # solve when proven upper bounds sum to < EXC_LIMIT.
                 any_dead = False
-                all_solved = True
+                any_open = False
+                all_have_ub = len(n["children"]) > 0
+                lb_sum = 0
+                ub_sum = 0
                 for cid in n["children"]:
                     cn = self.nodes[cid]
                     if cn["status"] == "DEAD":
                         any_dead = True
+                        lb_sum = EXC_LIMIT
+                        all_have_ub = False
                         break
-                    elif cn["status"] == "SOLVED":
-                        costs.append(cn["cost"])
+                    c_lb = self._node_lb(cn)
+                    lb_sum += c_lb
+                    if cn.get("cost") is not None:
+                        ub_sum += cn["cost"]
                     else:
-                        all_solved = False
-                if any_dead or sum(costs) >= EXC_LIMIT:
+                        all_have_ub = False
+                    if cn["status"] in ("PENDING", "OPEN", "EXPANDED"):
+                        any_open = True
+                    elif cn["status"] == "SOLVED" and cn.get("children") and self._has_pending(cid):
+                        any_open = True
+                n["cost_lb"] = EXC_LIMIT if (any_dead or lb_sum >= EXC_LIMIT) else lb_sum
+                n["cost"] = ub_sum if all_have_ub else None
+                if any_dead or lb_sum >= EXC_LIMIT:
                     n["status"] = "DEAD"
-                    n["note"] = "pruned (dead child or sum>=30)"
+                    n["note"] = f"pruned (dead child or lb_sum={lb_sum}>={EXC_LIMIT})"
                     self.prune_subtree(cur)
-                elif all_solved:
+                elif all_have_ub and ub_sum < EXC_LIMIT:
                     n["status"] = "SOLVED"
-                    n["cost"] = sum(costs)
-                    n["note"] = f"SOLVED cost={n['cost']}"
+                    n["note"] = f"SOLVED cost={ub_sum} (lb={lb_sum})"
+                elif not any_open:
+                    n["status"] = "UNKNOWN"
+                    n["note"] = f"unresolved (lb={lb_sum}, ub={ub_sum if all_have_ub else 'None'})"
                 else:
-                    return
+                    n["status"] = "OPEN"
+                    n["note"] = f"open (lb={lb_sum}, ub={ub_sum if all_have_ub else 'None'})"
                 cur = n["parent"]
             else:
-                # BLACK (OR) node: SOLVED if any child MOVE is SOLVED with cost < EXC_LIMIT
+                # BLACK (OR) node: keep cheaper alternatives available until the combined root budget
+                # is satisfied or alternatives are excluded by proven lower bounds.
                 best = None
                 all_dead = len(n["children"]) > 0
+                all_terminal = len(n["children"]) > 0
+                child_lbs = []
                 for mid in n["children"]:
                     mn = self.nodes[mid]
-                    if mn["status"] == "SOLVED" and mn["cost"] is not None and mn["cost"] < EXC_LIMIT:
+                    m_lb = self._node_lb(mn)
+                    child_lbs.append(m_lb)
+                    if mn["status"] == "SOLVED" and mn.get("cost") is not None and mn["cost"] < EXC_LIMIT:
                         if best is None or mn["cost"] < best[0]:
                             best = (mn["cost"], mn["x_coord"])
                     if mn["status"] != "DEAD":
                         all_dead = False
+                    if mn["status"] not in ("DEAD", "UNKNOWN") and not (
+                        mn["status"] == "SOLVED" and m_lb == mn.get("cost")
+                    ):
+                        all_terminal = False
+                if n.get("incomplete_expansion", False) or not child_lbs:
+                    n["cost_lb"] = n.get("cost_lb", 0) or 0
+                else:
+                    n["cost_lb"] = min(child_lbs)
+
                 if best is not None:
                     n["status"] = "SOLVED"
                     n["cost"] = best[0]
                     n["best_move"] = best[1]
-                    n["note"] = f"SOLVED cost={best[0]} via {best[1]}"
-                    self.prune_other_children(cur, best[1])
-                    if cur in self.roots and best[0] < EXC_LIMIT:
+                    n["note"] = f"SOLVED cost={best[0]} (lb={n['cost_lb']}) via {best[1]}"
+                    if cur in self.roots:
+                        self.prune_other_children(cur, best[1])
                         self.record_candidate(cur)
-                elif all_dead and n["status"] == "EXPANDED":
-                    n["status"] = "DEAD"
-                    n["note"] = "all expanded moves dead"
-                else:
-                    return
+                    elif best[0] == 0:
+                        self.prune_other_children(cur, best[1])
+                    else:
+                        self.prune_dominated_children(cur, best[1], best[0])
+                elif all_dead:
+                    if n.get("incomplete_expansion", False):
+                        n["status"] = "UNKNOWN"
+                        n["note"] = "all shortlisted moves dead (unresolved/unexpanded alternatives remain)"
+                    else:
+                        n["status"] = "DEAD"
+                        n["cost_lb"] = EXC_LIMIT
+                        n["note"] = "all expanded moves dead"
+                elif all_terminal:
+                    n["status"] = "UNKNOWN"
+                    n["note"] = "all expanded moves dead or unknown"
                 cur = n["parent"]
 
     def prune_subtree(self, nid):
@@ -303,9 +460,17 @@ class CorridorEngine:
     def prune_other_children(self, bid, win_coord):
         for mid in self.nodes[bid].get("children", []):
             mn = self.nodes[mid]
-            if mn["x_coord"] != win_coord and mn["status"] not in ("SOLVED", "DEAD"):
+            if mn["x_coord"] != win_coord and mn["status"] not in ("SOLVED", "DEAD", "PRUNED"):
                 mn["status"] = "PRUNED"
                 self.prune_subtree(mid)
+
+    def prune_dominated_children(self, bid, win_coord, best_ub):
+        for mid in self.nodes[bid].get("children", []):
+            mn = self.nodes[mid]
+            if mn["x_coord"] != win_coord and mn["status"] not in ("SOLVED", "DEAD", "PRUNED"):
+                if self._node_lb(mn) >= best_ub:
+                    mn["status"] = "PRUNED"
+                    self.prune_subtree(mid)
 
     def record_candidate(self, root_id):
         n = self.nodes[root_id]
@@ -335,6 +500,7 @@ class CorridorEngine:
         if st == "PROVED":
             n["status"] = "SOLVED"
             n["cost"] = 0
+            n["cost_lb"] = 0
             n["note"] = f"v295 PROVED ply-31 ({time.time()-t0:.1f}s)"
             self.stats["proved0"] += 1
             print(f"  -> PROVED ply-31 (cost=0)! {line}", flush=True)
@@ -346,6 +512,7 @@ class CorridorEngine:
             ans33, out33 = run_v298(B, W, 1, H + 2, sec=25)
             if ans33 == "FALSE":
                 n["status"] = "DEAD"
+                n["cost_lb"] = EXC_LIMIT
                 n["note"] = "v298 FALSE at ply-33"
                 self.stats["dead"] += 1
                 print(f"  -> DEAD (v298 FALSE at H33={H+2})", flush=True)
@@ -355,14 +522,27 @@ class CorridorEngine:
             if eg_status == "SOLVED":
                 n["status"] = "SOLVED"
                 n["cost"] = eg_cost
+                n["cost_lb"] = eg_cost
                 n["best_move"] = eg_move
                 n["note"] = f"EXACT endgame cost={eg_cost} via {eg_move}"
                 self.stats["solved_lt30"] += 1
                 print(f"  -> *** SOLVED ENDGAME cost={eg_cost} via {eg_move}! ***", flush=True)
                 self.propagate(nid)
                 return
+            elif eg_status == "UPPER_BOUND":
+                eg_lb, eg_ub = eg_cost
+                n["status"] = "SOLVED"
+                n["cost"] = eg_ub
+                n["cost_lb"] = eg_lb
+                n["best_move"] = eg_move
+                n["note"] = f"UPPER_BOUND endgame cost in [{eg_lb}, {eg_ub}] via {eg_move} (cheaper lines unresolved)"
+                self.stats["solved_lt30"] += 1
+                print(f"  -> *** UPPER_BOUND ENDGAME cost in [{eg_lb}, {eg_ub}] via {eg_move}! ***", flush=True)
+                self.propagate(nid)
+                return
             elif eg_status == "LOWER_BOUND":
                 n["status"] = "DEAD"
+                n["cost_lb"] = EXC_LIMIT
                 n["note"] = f"exact endgame cost >= {EXC_LIMIT}"
                 self.stats["dead"] += 1
                 print(f"  -> DEAD (exact endgame cost >= {EXC_LIMIT})", flush=True)
@@ -382,6 +562,7 @@ class CorridorEngine:
             ans33, _ = run_v298(B, W, 1, H + 2, sec=8)
             if ans33 == "FALSE":
                 n["status"] = "DEAD"
+                n["cost_lb"] = EXC_LIMIT
                 n["note"] = f"v298 FALSE at H33={H+2}"
                 self.stats["dead"] += 1
                 print(f"  -> DEAD (v298 FALSE at H33={H+2})", flush=True)
@@ -389,22 +570,26 @@ class CorridorEngine:
                 return
 
         occ = set(B) | set(W)
+        all_empties = [i for i in range(225) if i not in occ]
         cands = near_k(occ, occ, k=2)
-        # Exclude known closed mainline moves at after08 (I8=113 -> after10 which is closed exact=30)
-        if nid == "after08":
-            cands = [x for x in cands if x != 113]
-        if nid == "after06":
-            cands = [x for x in cands if x not in (158, 113)]
+        # Note: Do NOT exclude mainline moves (such as I8 after after08) based on unverified
+        # hypotheses; near2 + v295 PASS-gate + shortlist truncation are heuristic filters,
+        # so any node expanded via Step C records incomplete_expansion=True whenever any
+        # legal move is omitted or unresolved.
 
         # PASS-gate via v295 (turn=1, rem=H-2, sec=1)
         pass_ok = []
+        pass_unresolved = 0
         with ThreadPoolExecutor(max_workers=7) as ex:
             for x, (st_p, _) in zip(cands, ex.map(lambda x: run_v295(B + [x], W, 1, H - 2, sec=1), cands)):
                 if st_p == "PROVED":
                     pass_ok.append(x)
+                elif st_p != "DISPROVED":
+                    pass_unresolved += 1
 
         if not pass_ok:
             n["status"] = "UNKNOWN"
+            n["incomplete_expansion"] = True
             n["note"] = "no near2 move passed ply-31 PASS-gate (heuristic/timeout, not a refutation)"
             self.stats["unknown"] = self.stats.get("unknown", 0) + 1
             print(f"  -> UNKNOWN (0/{len(cands)} passed near2 PASS-gate)", flush=True)
@@ -422,6 +607,7 @@ class CorridorEngine:
                 # ZERO-EXCEPTION PLY-31 WIN!!
                 n["status"] = "SOLVED"
                 n["cost"] = 0
+                n["cost_lb"] = 0
                 n["best_move"] = c(x)
                 n["note"] = f"FULL-BOARD 0-open ply-31 WIN via {c(x)}!"
                 self.stats["proved0"] += 1
@@ -439,6 +625,7 @@ class CorridorEngine:
                 if len(open_ys) == 0:
                     n["status"] = "SOLVED"
                     n["cost"] = 0
+                    n["cost_lb"] = 0
                     n["best_move"] = c(x)
                     n["note"] = f"FULL-BOARD 0-open ply-31 WIN (3s) via {c(x)}!"
                     self.stats["proved0"] += 1
@@ -453,6 +640,11 @@ class CorridorEngine:
         if not kept:
             kept = [m for m in move_open if m[0] <= 6][:3]
 
+        n["incomplete_expansion"] = (
+            len(cands) < len(all_empties)
+            or pass_unresolved > 0
+            or len(kept) < len(all_empties)
+        )
         n["status"] = "EXPANDED"
         self.stats["expanded"] += 1
         summary = ", ".join(f"{c(x)}:{cnt}" for cnt, x, _ in move_open[:8])
