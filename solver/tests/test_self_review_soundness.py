@@ -85,8 +85,12 @@ class TestDriverSelfReview(unittest.TestCase):
         self.assertFalse(driver.has_five(set(w)))
         return b, w
 
-    def test_double_4_at_ply32_counts_all_white_replies(self):
-        """At stones=31 (turn=2, proven_ply=33), double_4 has 225-31=194 late White histories, not 1."""
+    # Gomoku/Exceptions.lean, ByHistory base case:
+    #   | 1, allow, b, w => Force 1 .black b w ∨ (allow [] ∧ Force 3 .black b w)
+    # After Black's 31st ply the 15-move White history is complete, so every
+    # White reply at ply 32 belongs to that same single history.
+    def test_double_4_at_ply32_counts_one_exception(self):
+        """At stones=31 (turn=2, proven_ply=33), double_4 counts exactly 1 exception."""
         # Black open four at H8,I8,J8,K8 (winning squares G8 and L8); White has no immediate five.
         b_core = [driver.coord_to_idx(c) for c in ("H8", "I8", "J8", "K8")]
         w_core = [driver.coord_to_idx(c) for c in ("A1", "C1", "E1")]
@@ -100,11 +104,12 @@ class TestDriverSelfReview(unittest.TestCase):
         node = drv.state["nodes"]["d4_31"]
         self.assertEqual(node["status"], "TRUE")
         self.assertEqual(node["proven_ply"], 33)
-        self.assertEqual(node["exc_count"], 225 - 31)
-        self.assertFalse(os.path.exists(driver.CANDIDATE_PATH))
+        self.assertEqual(node["last_info"]["method"], "double_4")
+        # ByHistory base case: the already fixed history counts once.
+        self.assertEqual(node["exc_count"], 1)
 
-    def test_forced_white_reply_at_ply32_counts_unblocked_replies(self):
-        """At stones=31 (turn=2), forced_white_reply must count the 193 unblocked replies as exceptions."""
+    def test_forced_white_reply_at_ply32_counts_one_exception(self):
+        """At stones=31 (turn=2), forced_white_reply propagates exactly 1 exception."""
         # Black closed four at A1,B1,C1,D1 (only winning square is E1).
         b_core = [driver.coord_to_idx(c) for c in ("A1", "B1", "C1", "D1")]
         w_core = [driver.coord_to_idx(c) for c in ("A3", "C3", "E3")]
@@ -117,7 +122,9 @@ class TestDriverSelfReview(unittest.TestCase):
         drv.solve_node("fwr_31")
         node = drv.state["nodes"]["fwr_31"]
         self.assertEqual(node["status"], "SPLIT")
-        self.assertEqual(node["last_info"]["unblocked_exc"], 225 - 31 - 1)
+        self.assertEqual(node["last_info"]["forced_white_reply"], "E1")
+        self.assertNotIn("unblocked_exc", node["last_info"])
+        self.assertNotIn("unblocked_ply", node["last_info"])
         cid = node["children"][0]
         # Suppose even the forced reply wins at ply 33 (1 exception)
         drv.state["nodes"][cid]["status"] = "TRUE"
@@ -125,8 +132,46 @@ class TestDriverSelfReview(unittest.TestCase):
         drv.state["nodes"][cid]["exc_count"] = 1
         drv.propagate_up(cid)
         self.assertEqual(node["status"], "TRUE")
-        self.assertEqual(node["exc_count"], (225 - 31 - 1) + 1)
-        self.assertFalse(os.path.exists(driver.CANDIDATE_PATH))
+        self.assertEqual(node["proven_ply"], 33)
+        # ByHistory base case: non-blocking ply-32 replies lose immediately at
+        # ply 33 and belong to the same completed White history.
+        self.assertEqual(node["exc_count"], 1)
+
+    def test_white_turn_shortcuts_at_ply30_with_ply31_wins(self):
+        """At stones=29, non-blocking or unavoidable wins at ply 31 cost 0 exceptions."""
+        cases = [
+            ("double29", ("H8", "I8", "J8", "K8"), ("A1", "C1", "E1")),
+            ("forced29_0", ("A1", "B1", "C1", "D1"), ("A3", "C3", "E3")),
+            ("forced29_1", ("A1", "B1", "C1", "D1"), ("A3", "C3", "E3")),
+        ]
+        for label, b_names, w_names in cases:
+            with self.subTest(label=label):
+                b, w = self._board_31_stones(
+                    [driver.coord_to_idx(c) for c in b_names],
+                    [driver.coord_to_idx(c) for c in w_names],
+                )
+                b, w = b[:-1], w[:-1]
+                self.assertEqual(len(b) + len(w), 29)
+                drv = driver.CampaignDriver()
+                drv.add_node(label, label, b, w, turn=2, priority=1)
+                drv.solve_node(label)
+                node = drv.state["nodes"][label]
+                late = label == "forced29_1"
+                if label == "double29":
+                    self.assertEqual(node["last_info"]["method"], "double_4")
+                else:
+                    self.assertEqual(node["status"], "SPLIT")
+                    self.assertNotIn("unblocked_exc", node["last_info"])
+                    cid = node["children"][0]
+                    child = drv.state["nodes"][cid]
+                    child["status"] = "TRUE"
+                    # White's ply-30 move completes the 15-move history.
+                    child["exc_count"] = 1 if late else 0
+                    child["proven_ply"] = 33 if late else 31
+                    drv.propagate_up(cid)
+                self.assertEqual(node["status"], "TRUE")
+                self.assertEqual(node["exc_count"], 1 if late else 0)
+                self.assertEqual(node["proven_ply"], 33 if late else 31)
 
     def test_min_exc_none_near2_is_not_false(self):
         """min_exc_v2 returning None (ab=false) is near2-only and must fall through to v298_t1, not FALSE."""

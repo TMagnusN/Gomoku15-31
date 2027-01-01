@@ -340,13 +340,11 @@ class CampaignDriver:
                             break
                     plys = [self.state["nodes"][cid].get("proven_ply") for cid in parent["children"]]
                     excs = [self.state["nodes"][cid].get("exc_count") for cid in parent["children"]]
-                    unblocked_exc = parent["last_info"].get("unblocked_exc", 0)
-                    unblocked_ply = parent["last_info"].get("unblocked_ply")
                     parent["status"] = "TRUE"
                     if all(p is not None for p in plys):
-                        parent["proven_ply"] = max(plys + ([unblocked_ply] if unblocked_ply is not None else []))
+                        parent["proven_ply"] = max(plys)
                     if all(e is not None for e in excs):
-                        parent["exc_count"] = sum(excs) + unblocked_exc
+                        parent["exc_count"] = sum(excs)
                     parent["updated_at"] = now_str()
                     self.log_event({"event": "propagate_TRUE", "node": pid, "exc_sum": parent["exc_count"]})
                     cur_id = pid
@@ -553,20 +551,15 @@ class CampaignDriver:
                     if len(b_wins) >= 2:
                         result_status = "TRUE"
                         proven_ply = stones + 2
-                        exc_count = 0 if proven_ply <= 31 else (225 - stones)
+                        exc_count = 0 if proven_ply <= 31 else 1
                         info = {"method": "double_4", "threats": [idx_to_coord(x) for x in b_wins]}
                     elif len(b_wins) == 1:
                         m = b_wins[0]
-                        other_replies = 225 - stones - 1
-                        unblocked_exc = 0 if (stones + 2) <= 31 else other_replies
                         with self.lock:
                             node = self.state["nodes"][node_id]
                             node["status"] = "SPLIT"
                             node["last_info"]["forced_white_reply"] = idx_to_coord(m)
                             node["last_info"]["all_white_expanded"] = True
-                            node["last_info"]["unblocked_exc"] = unblocked_exc
-                            if unblocked_exc > 0:
-                                node["last_info"]["unblocked_ply"] = stones + 2
                             node["updated_at"] = now_str()
                             cid = f"{node_id}__W_{idx_to_coord(m)}"
                             self.add_node(
