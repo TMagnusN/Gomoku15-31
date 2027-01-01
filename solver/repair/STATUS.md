@@ -2,10 +2,10 @@
 
 Last updated: 2027-01-01 00:20:58 UTC+8
 Phase: Threat-Space Forced-Corridor + Exact Endgame Cost-DP Explorer (`corridor_engine.py`)
-Running processes: `corridor_engine.py` (PID 818577, detached, log: `solver/repair/corridor_engine.log`, 7 workers, auto-stops 2027-01-01 00:00 UTC+8)
+Running processes: NONE (historical snapshot; PID 818577 exited at 2027-01-01 00:20:58 UTC+8)
 
-## Completed Full-Board Exact Closure (Solver-Only, ALL 225 squares, zero near2 restriction)
-- **Ply 11..31 (`after10`, `after12`, `after14`, `after16`, `after18`)**: Exact full-board min cost = **30**. Any reduction below 30 must branch at ply 9 or earlier (`alternative08`, `after08`, `after06`, `after04`, `after02`).
+## Prior Scan Hypothesis (SUPERSEDED — Unverified)
+- Historical entry claimed ply 11..31 (`after10`..`after18`) had exact minimum cost 30 and any reduction must branch at ply 9 or earlier. That claim is **superseded** and should be treated only as an unverified search hypothesis: per-scan outputs were not saved, subtree costs sum rather than each being 30 (e.g. ply-21 F11 = 27, J11 = 3), and pre-fix cost-DP code could turn timeouts into false `>= 30` lower bounds.
 
 ## Corridor Explorer Live Progress (Solver-Only)
 - BLACK nodes: {'EXPANDED': 18, 'PENDING': 91, 'DEAD': 25} (total=134)

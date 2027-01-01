@@ -52,15 +52,15 @@ All of the following come from search programs. Where a scan says "full board", 
 
 ### Backward-from-exceptions repair (2026-12-31 19:33 to 2027-01-01 00:21 UTC+8)
 
-- The 30 exception histories of the diagonal strategy all pass through the ply-19 position after Black `H11`. There White `F11` leads to 27 exceptions and White `J11` to 3. `solver/repair/exceptions.json` lists 104 nodes of this exception tree, from ply 19 to ply 31.
-- Full-board scans of the main line, as recorded in `HANDOFF.md` at 2026-12-31 20:44 (UTC+8): at every Black decision from ply 11 through ply 31 (`after10` ... `after18`, including the 74 Black branch points below `after18`), the minimum exception cost is **30**.
-  - Ply 19: `H11` is the only full-board move that still wins by ply 33 (the record also lists `F9` and `H12` as unique ply-33 winners in their positions).
-  - Ply 17 (`after16`): only `G11` (cost 30) and `F10` (cost >= 30) win by ply 33.
-  - Ply 15 (`after14`): `E7` is the only ply-33 winner. Ply 13 (`after12`): `G8` is the only ply-33 winner.
-  - Ply 11 (`after10`): `J7` costs 30. `G7` leads to `W:G8, B:H9, W:F11`, where the last surviving candidate `B:J10` meets `W:F9` at cost >= 30.
-  - Recorded conclusion: on the diagonal opening `H8/I9`, any ply-33 reduction below 30 exceptions must change a Black move at **ply 9 or earlier**. The per-scan outputs of these full-board runs were not kept as separate files, so this rests on the notes and scripts.
+- The 30 exception histories of the diagonal strategy all pass through the ply-19 position after Black `H11`. Costs are **per-subtree** and sum across White replies: at ply 21, the `W:F11` subtree has cost **27** and the `W:J11` subtree has cost **3**, for a total of **30** (certified in Lean by `Review.f11_cost` and `Review.j11_cost` in `tests/review/Deadline.lean`). `solver/repair/exceptions.json` lists 104 nodes of this exception tree, from ply 19 to ply 31, each carrying its local subtree exception count (not 30 per subtree).
+- **Unverified search hypothesis (ply 11–31 / ply-9 cutoff)**: earlier notes in `HANDOFF.md` (2026-12-31 20:44 UTC+8) claimed that full-board scans of the main line from ply 11 through ply 31 (`after10` ... `after18`) gave a total minimum exception cost of 30 (and thus that any ply-33 reduction below 30 must branch at ply 9 or earlier):
+  - Ply 19 (`after18`): `H11` was recorded as the only ply-33 winner (with local subtree winners `F9` and `H12` below it).
+  - Ply 17 (`after16`): `G11` (total cost 30) and `F10` (reported `>= 30`).
+  - Ply 15 (`after14`): `E7`; Ply 13 (`after12`): `G8`.
+  - Ply 11 (`after10`): `J7` (total cost 30); `G7` -> `W:G8, B:H9, W:F11` -> `B:J10`, where `W:F9` was reported `>= 30`.
+  - **Status**: treat the ply-9 cutoff as a **search hypothesis, not an established lower bound**. The per-scan outputs were not saved, and the pre-fix cost-DP scripts (`corridor_engine.py`, `check_j10_all4.py`, `check_a16_f10_cost.py`) could convert solver timeouts/unknowns into false `>= 30` lower bounds (see Review Fix 2 below). A complete, reproducible lower-bound check without timeout conflation has not been re-run.
 - `pos12_J8` after White `J9` (a ply-15 deviation under `alternative08`): the full-board ply-33 gate eliminated 188 of 211 Black moves. Five of the 23 survivors had 209 of 210 White replies proved at ply 31. Follow-ups left `H11/H10 + B:F9` with `W:E8` and `W:I12` open at ply 33, and refuted `H11/H10 + B:I12` and `K8/L8 + B:F9` at ply 33.
-- `alternative08 + B:H10` (ply 11): 214 of 216 White replies were proved at ply 31; `W:F8` and `W:J12` were left open.
+- `after08 + B:H10` (ply 9; moves 7–8 `B:I11 / W:H7`, per `solver/repair/scan_ply9.py` and `solver/repair/check_j10_h10_pos12.py` — previously misattributed to `alternative08` at ply 11): 214 of 216 White replies were proved at ply 31; `W:F8` and `W:J12` were left open.
 
 ### Corridor engine (`solver/repair/corridor_engine.py`, 2026-12-31 20:38 to 2027-01-01 00:20:58 UTC+8)
 
@@ -144,3 +144,13 @@ Nodes per root (roots with more than one node):
 - Whether a ply-33 strategy with fewer than 30 exceptions per diagonal exists, in particular through a change at ply 9 or earlier: `alternative08` moves other than `H9`, `after08`, `after06`, `after04`, `after02`.
 - The 91 PENDING corridor nodes, and `pos12_J8` after White `J9`.
 - Any candidate would still need every legal White reply covered, distant squares included, and then a Lean proof.
+
+## Review fixes
+
+Fixes applied in response to the PR #1 review (review #6582685204):
+
+1. **Immediate win priority on White's turn (`solver/campaign/driver.py`)**: `solve_node` now checks the side to move's immediate winning moves first (`winning_moves_in_one` for White before Black's `double_4` and `forced_white_reply` shortcuts on White's turn, and immediate Black five on Black's turn). Regression tests: `solver/tests/test_driver_white_win.py` (covers `H8 A1 I8 B1 J8 C1 O15 D1 K8` with White to move) and `tests/review/WhiteWins.lean`.
+2. **Preserve `UNKNOWN`/`TIMEOUT` instead of false lower bounds (`solver/repair/corridor_engine.py`, `check_j10_all4.py`, `check_a16_f10_cost.py`)**: `exact_endgame_cost` / `exact_cost` now return a 3-way outcome (`"SOLVED"`, `"LOWER_BOUND"`, `"UNKNOWN"`). Unresolved Black moves are no longer treated as refuted, unresolved White replies are not counted toward the exception cutoff, and `corridor_engine.py` only marks a node `DEAD` on a proven lower bound (marking `UNKNOWN` on timeouts/unknowns). Regression tests: `solver/tests/test_corridor_engine.py` (reproduces the first `exceptions.json` position with mocked `OPEN`/`TIMEOUT`) and `tests/review/Deadline.lean`.
+3. **Upward propagation and direct root alerts (`solver/repair/corridor_engine.py`)**: `CorridorEngine.propagate` now emits `CANDIDATE.json` on direct root completion and starts upward propagation at the parent of a resolved `BLACK` leaf so `SOLVED` and `DEAD` leaves update their parent `MOVE` and ancestor `BLACK` nodes. Regression tests: `solver/tests/test_corridor_engine.py`.
+4. **Per-subtree vs. total costs and ply-9 cutoff status (`research/README.md`, `research/HANDOFF.md`, `solver/repair/STATUS.md`)**: clarified that subtree costs sum across branches (e.g., ply-21 `W:F11` = 27 and `W:J11` = 3, sum 30, per `Review.f11_cost` / `Review.j11_cost`) and reclassified the ply 11–31 / ply-9 cutoff claim as an unverified search hypothesis.
+5. **Correct `H10` opening and ply (`research/README.md`)**: corrected the `F8`/`J12` follow-up from `alternative08` (ply 11) to `after08 + B:H10` (ply 9, moves 7–8 `I11/H7`) matching `scan_ply9.py` and `check_j10_h10_pos12.py`.

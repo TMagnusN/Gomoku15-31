@@ -40,8 +40,10 @@ Last updated: 2026-12-30 23:40 (UTC+8)
 - Switched per Magnus's request to **backward-from-exceptions repair + threat-space search** in `solver/repair/`.
 - Live status: `solver/repair/STATUS.md`.
 
-## Backward-from-Exceptions + Threat-Space Search Results (2026-12-31 20:44 UTC+8)
-- **Exact Full-Board Closure (Solver-Only via `v298_hyper_solver`, ALL 225 squares, zero `near2` restriction)**:
+## Backward-from-Exceptions + Threat-Space Search Results (2026-12-31 20:44 UTC+8) — [SUPERSEDED: search hypothesis only]
+> **Superseded notice (post-review)**: The "Exact Full-Board Closure / must branch at ply 9 or earlier" claim below is an **unverified search hypothesis**, not an established lower bound. Original per-scan outputs were not saved, local subtree costs (e.g. ply-21 F11 = 27, J11 = 3, sum 30) were conflated with total cost 30, and pre-fix cost-DP code could turn timeouts into false `>= 30` bounds. Kept below only as a historical log.
+
+- **Exact Full-Board Closure (Historical claim — SUPERSEDED, unverified search hypothesis)**:
   - **Ply 19–31 (`after18` and all 74 Black branch points below it)**: exact min cost = **30** (`B:H11`, `B:F9`, `B:H12` are unique ply-33 winners on the full board).
   - **Ply 17 (`after16`)**: exact min cost = **30** (only `G11`=30 and `F10` >= 30 win ply-33; all other 207 moves FALSE).
   - **Ply 15 (`after14`)**: exact min cost = **30** (`E7` unique ply-33 winner; 210/211 FALSE).
@@ -82,7 +84,7 @@ Campaign deadline was 2027-01-01 00:00 UTC+8. This is the closing record.
 - These checks confirm the existing baseline. They do not prove a reduction below 30.
 
 ### Solver-only, recorded earlier (not re-run in this closing check, not Lean-verified)
-- Full-board exact scans recorded in this file at 2026-12-31 20:44 UTC+8: on the diagonal opening H8/I9, every Black decision from ply 11 through ply 31 (`after10` … `after18`) has exact minimum exception cost **30**. If that record is correct, any reduction below 30 must branch at ply 9 or earlier.
+- **[SUPERSEDED — search hypothesis only]** Earlier notes at 2026-12-31 20:44 UTC+8 claimed ply 11 through ply 31 (`after10` … `after18`) had minimum total exception cost 30 and any reduction must branch at ply 9 or earlier. That is **not** established: subtree costs sum (e.g. ply-21 F11 = 27 and J11 = 3), per-scan logs were not kept, and pre-fix cost-DP code conflated timeouts with `>= 30` lower bounds.
 - Old enumeration driver `solver/campaign/state.json` at stop time: 3874 nodes (PENDING 1893 / PRUNED 1062 / FALSE 574 / TRUE 288 / SPLIT 57). Its README notes that `FALSE` from `min_exc_v2` means no strategy below 30 was found among near2 candidates, not that Black cannot win by ply 33. Those FALSE labels are not a full-board refutation.
 - At 19:20 UTC+8 the old driver had `pos12_J8__W_J7` propagated TRUE, with `W:J9` still open. That partial progress was not a <30 candidate and was not Lean-verified.
 
