@@ -75,40 +75,83 @@ def run_v298(B, W, turn, h, sec=15, tt_bits=19, maxnodes=25_000_000):
         return "TIMEOUT", f"TIMEOUT({sec}s)"
 
 def exact_endgame_cost(B, W, H, limit, depth=0):
-    """Exact full-board cost DP for ply >= 19 (H <= 13), returning (cost, move) if cost < limit else None."""
+    """Exact full-board cost DP for ply >= 19 (H <= 13).
+
+    Returns a 3-tuple:
+      - ("SOLVED", cost, move) if a strategy with proven cost < limit is found
+      - ("LOWER_BOUND", None, None) only if every alternative is proven to have cost >= limit (or fail ply 33)
+      - ("UNKNOWN", None, None) if any sub-query returned TIMEOUT/UNK so no lower bound is proven
+    """
     if limit <= 0:
-        return None
+        return ("LOWER_BOUND", None, None)
     ans, _ = run_v298(B, W, 1, H, sec=10)
     if ans == "TRUE":
-        return (0, None)
+        return ("SOLVED", 0, None)
     if limit == 1:
-        return None
+        return ("LOWER_BOUND", None, None) if ans == "FALSE" else ("UNKNOWN", None, None)
     if H == 1:
         a3, _ = run_v298(B, W, 1, 3, sec=5)
-        return (1, "LAST") if a3 == "TRUE" else None
+        if a3 == "TRUE":
+            return ("SOLVED", 1, "LAST")
+        if a3 == "FALSE":
+            return ("LOWER_BOUND", None, None)
+        return ("UNKNOWN", None, None)
+
+    had_unknown = (ans != "FALSE")
     occ = set(B) | set(W)
     empties = [i for i in range(225) if i not in occ]
-    # PASS-gate (v295 fast check, then v298 for non-proved? No: for H<=13, v298 is super fast!)
     with ThreadPoolExecutor(max_workers=7) as ex:
-        pass_ok = [x for x, (a, _) in zip(empties, ex.map(lambda x: run_v298(B + [x], W, 1, H - 2, sec=8), empties)) if a != "FALSE"]
+        pass_res = list(ex.map(lambda x: run_v298(B + [x], W, 1, H - 2, sec=8), empties))
+    # Only drop moves proven FALSE at the PASS-gate (when limit <= len(empties) - 1); keep TRUE/UNK/TIMEOUT.
+    pass_ok = []
+    for x, (a, _) in zip(empties, pass_res):
+        if a == "FALSE" and limit <= len(empties) - 1:
+            continue
+        pass_ok.append(x)
+
     with ThreadPoolExecutor(max_workers=7) as ex:
-        p33_ok = [x for x, (a, _) in zip(pass_ok, ex.map(lambda x: run_v298(B + [x], W, 2, H + 1, sec=15), pass_ok)) if a == "TRUE"]
+        p33_res = list(ex.map(lambda x: run_v298(B + [x], W, 2, H + 1, sec=15), pass_ok))
+    p33_ok = []
+    for x, (a, _) in zip(pass_ok, p33_res):
+        if a == "TRUE":
+            p33_ok.append(x)
+        elif a != "FALSE":
+            # Never drop an unresolved Black move as refuted.
+            had_unknown = True
+
     best = None
     for x in p33_ok:
         rem = [y for y in empties if y != x]
         with ThreadPoolExecutor(max_workers=7) as ex:
-            fail_ys = [y for y, (a, _) in zip(rem, ex.map(lambda y: run_v298(B + [x], W + [y], 1, H - 2, sec=8), rem)) if a != "TRUE"]
-        if len(fail_ys) >= limit:
+            y_res = list(ex.map(lambda y: run_v298(B + [x], W + [y], 1, H - 2, sec=8), rem))
+        refuted_ys = []
+        unknown_ys = []
+        for y, (a, _) in zip(rem, y_res):
+            if a == "FALSE":
+                refuted_ys.append(y)
+            elif a != "TRUE":
+                unknown_ys.append(y)
+        # Only proven-FALSE White replies count toward the exception cutoff.
+        if len(refuted_ys) >= limit:
+            continue
+        if unknown_ys:
+            # Unresolved White replies cannot be counted as exceptions and prevent proving SOLVED.
+            had_unknown = True
             continue
         total = 0
         ok = True
-        for y in fail_ys:
-            sub = exact_endgame_cost(B + [x], W + [y], H - 2, limit - total, depth + 1)
-            if sub is None:
+        for y in refuted_ys:
+            sub_st, sub_cost, _ = exact_endgame_cost(B + [x], W + [y], H - 2, limit - total, depth + 1)
+            if sub_st == "SOLVED":
+                total += sub_cost
+                if total >= limit:
+                    ok = False
+                    break
+            elif sub_st == "LOWER_BOUND":
                 ok = False
                 break
-            total += sub[0]
-            if total >= limit:
+            else:
+                had_unknown = True
                 ok = False
                 break
         if ok and total < limit:
@@ -116,7 +159,11 @@ def exact_endgame_cost(B, W, H, limit, depth=0):
             best = (total, c(x))
             if limit == 0:
                 break
-    return best
+    if best is not None:
+        return ("SOLVED", best[0], best[1])
+    if had_unknown:
+        return ("UNKNOWN", None, None)
+    return ("LOWER_BOUND", None, None)
 
 class CorridorEngine:
     def __init__(self):
@@ -181,7 +228,18 @@ class CorridorEngine:
         os.replace(tmp, STATE_PATH)
 
     def propagate(self, nid):
-        cur = nid
+        start = self.nodes[nid]
+        if start["kind"] == "BLACK":
+            if (
+                start["status"] == "SOLVED"
+                and nid in self.roots
+                and start["cost"] is not None
+                and start["cost"] < EXC_LIMIT
+            ):
+                self.record_candidate(nid)
+            cur = start["parent"]
+        else:
+            cur = nid
         while cur is not None:
             n = self.nodes[cur]
             if n["kind"] == "MOVE":
@@ -215,7 +273,7 @@ class CorridorEngine:
                 all_dead = len(n["children"]) > 0
                 for mid in n["children"]:
                     mn = self.nodes[mid]
-                    if mn["status"] == "SOLVED":
+                    if mn["status"] == "SOLVED" and mn["cost"] is not None and mn["cost"] < EXC_LIMIT:
                         if best is None or mn["cost"] < best[0]:
                             best = (mn["cost"], mn["x_coord"])
                     if mn["status"] != "DEAD":
@@ -293,21 +351,28 @@ class CorridorEngine:
                 print(f"  -> DEAD (v298 FALSE at H33={H+2})", flush=True)
                 self.propagate(nid)
                 return
-            res = exact_endgame_cost(B, W, H, EXC_LIMIT)
-            if res is not None:
+            eg_status, eg_cost, eg_move = exact_endgame_cost(B, W, H, EXC_LIMIT)
+            if eg_status == "SOLVED":
                 n["status"] = "SOLVED"
-                n["cost"] = res[0]
-                n["best_move"] = res[1]
-                n["note"] = f"EXACT endgame cost={res[0]} via {res[1]}"
+                n["cost"] = eg_cost
+                n["best_move"] = eg_move
+                n["note"] = f"EXACT endgame cost={eg_cost} via {eg_move}"
                 self.stats["solved_lt30"] += 1
-                print(f"  -> *** SOLVED ENDGAME cost={res[0]} via {res[1]}! ***", flush=True)
+                print(f"  -> *** SOLVED ENDGAME cost={eg_cost} via {eg_move}! ***", flush=True)
                 self.propagate(nid)
                 return
-            else:
+            elif eg_status == "LOWER_BOUND":
                 n["status"] = "DEAD"
                 n["note"] = f"exact endgame cost >= {EXC_LIMIT}"
                 self.stats["dead"] += 1
                 print(f"  -> DEAD (exact endgame cost >= {EXC_LIMIT})", flush=True)
+                self.propagate(nid)
+                return
+            else:
+                n["status"] = "UNKNOWN"
+                n["note"] = "exact endgame search incomplete (TIMEOUT/UNK)"
+                self.stats["unknown"] = self.stats.get("unknown", 0) + 1
+                print(f"  -> UNKNOWN (exact endgame search incomplete: TIMEOUT/UNK)", flush=True)
                 self.propagate(nid)
                 return
 
@@ -339,10 +404,10 @@ class CorridorEngine:
                     pass_ok.append(x)
 
         if not pass_ok:
-            n["status"] = "DEAD"
-            n["note"] = "no near2 move passed ply-31 PASS-gate"
-            self.stats["dead"] += 1
-            print(f"  -> DEAD (0/{len(cands)} passed PASS-gate)", flush=True)
+            n["status"] = "UNKNOWN"
+            n["note"] = "no near2 move passed ply-31 PASS-gate (heuristic/timeout, not a refutation)"
+            self.stats["unknown"] = self.stats.get("unknown", 0) + 1
+            print(f"  -> UNKNOWN (0/{len(cands)} passed near2 PASS-gate)", flush=True)
             self.propagate(nid)
             return
 
@@ -395,9 +460,9 @@ class CorridorEngine:
         print(f"  -> Expanded ({time.time()-t0:.1f}s): pass={len(pass_ok)}/{len(cands)}, keeping {len(kept)}: {summary}", flush=True)
 
         if not kept:
-            n["status"] = "DEAD"
-            n["note"] += " (all >6 open)"
-            self.stats["dead"] += 1
+            n["status"] = "UNKNOWN"
+            n["note"] += " (all >6 open; not a refutation)"
+            self.stats["unknown"] = self.stats.get("unknown", 0) + 1
             self.propagate(nid)
             return
 
@@ -424,8 +489,8 @@ Last updated: {now_str()}
 Phase: Threat-Space Forced-Corridor + Exact Endgame Cost-DP Explorer (`corridor_engine.py`)
 Running processes: `corridor_engine.py` (PID {os.getpid()}, detached, log: `solver/repair/corridor_engine.log`, 7 workers, auto-stops 2027-01-01 00:00 UTC+8)
 
-## Completed Full-Board Exact Closure (Solver-Only, ALL 225 squares, zero near2 restriction)
-- **Ply 11..31 (`after10`, `after12`, `after14`, `after16`, `after18`)**: Exact full-board min cost = **30**. Any reduction below 30 must branch at ply 9 or earlier (`alternative08`, `after08`, `after06`, `after04`, `after02`).
+## Prior Scan Hypothesis (Unverified — Superseded)
+- Earlier notes claimed ply 11..31 had minimum cost 30 and any reduction must branch at ply 9 or earlier. That is an unverified search hypothesis (not an established lower bound): original per-scan outputs were not preserved, and pre-fix cost-DP code could turn timeouts into false `>= 30` bounds.
 
 ## Corridor Explorer Live Progress (Solver-Only)
 - BLACK nodes: {counts} (total={sum(counts.values())})
