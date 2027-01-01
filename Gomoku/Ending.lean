@@ -24,6 +24,22 @@ theorem Step.keep {s : Position} {x y n c : Nat}
     simp only [Allowances.fee, ite_eq_right e]
     exact .early (h.rest z hz miss)
 
+
+theorem Step.keepWith {e : Nat} {s : Position} {x y n c : Nat}
+    (h : Step s x (bit y) (n + 1))
+    (child : QuotaWith e (n + 1) (put s.black x) (put s.white y) c) :
+    QuotaWith e (n + 2) s.black s.white c := by
+  refine QuotaWith.play x [(y, c)] h.legal h.room h.safe ?_
+  intro z hz
+  by_cases e_eq : y = z
+  · subst z
+    simpa only [Allowances.fee, ↓reduceIte] using child
+  · have miss : (bit y).testBit z = false := by
+      rw [← Bool.not_eq_true, bit_spec]
+      exact e_eq
+    simp only [Allowances.fee, ite_eq_right e_eq]
+    exact .early (h.rest z hz miss)
+
 inductive Ending where
   | last (x : Nat) (answers : Plan)
   | move (x : Nat) (normal : Option Plan) (branches : List (Nat × Ending))
@@ -95,6 +111,42 @@ theorem sound {n : Nat} {s : Position} {a : Ending} (valid : s.Valid)
         Step.check valid (normal_sound s x (k + 1) p) ok.1
       rw [count]
       refine Quota.play x (xs.map fun q => (q.1, count (k + 1) q.2))
+        step.legal step.room step.safe ?_
+      intro z hz
+      rcases lookup xs z (count (k + 1)) with ⟨miss, zero⟩ | ⟨b, mem, cost⟩
+      · rw [zero]
+        exact .early (step.rest z hz miss)
+      · rw [cost]
+        exact ih (k + 1) (Nat.lt_succ_self _) (Position.extend valid step.legal hz)
+          (ok.2 (z, b) mem)
+
+
+def checkWith (e : Nat) : Nat → Position → Ending → Bool
+  | 0, _, _ => false
+  | 1, s, .last x a => play (run a) x (e + 1) s.black s.white s.white s.risk
+  | n + 2, s, .move x a xs =>
+    ready s.black s.white x && safe (block s.risk x) &&
+      room (put s.black x) s.white &&
+      full (put s.black x) s.white (ordinary s x (n + 1) a ||| union xs) &&
+      xs.all fun p => checkWith e (n + 1) (s.next x p.1) p.2
+  | _, _, _ => false
+
+theorem soundWith {e n : Nat} {s : Position} {a : Ending} (valid : s.Valid)
+    (ok : checkWith e n s a = true) : QuotaWith e n s.black s.white (count n a) := by
+  induction n using Nat.strongRecOn generalizing s a with
+  | ind n ih =>
+    match n, a with
+    | 0, _ => cases ok
+    | 1, .move .. => cases ok
+    | 1, .last x p =>
+      exact .extra (play_sound (run_sound p) ok valid)
+    | _ + 2, .last .. => cases ok
+    | k + 2, .move x p xs =>
+      rw [checkWith, Bool.and_eq_true, List.all_eq_true] at ok
+      have step : Step s x (union xs) (k + 1) :=
+        Step.check valid (normal_sound s x (k + 1) p) ok.1
+      rw [count]
+      refine QuotaWith.play x (xs.map fun q => (q.1, count (k + 1) q.2))
         step.legal step.room step.safe ?_
       intro z hz
       rcases lookup xs z (count (k + 1)) with ⟨miss, zero⟩ | ⟨b, mem, cost⟩
