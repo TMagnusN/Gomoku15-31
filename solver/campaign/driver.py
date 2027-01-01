@@ -312,6 +312,11 @@ class CampaignDriver:
                     cur_id = pid
                     continue
                 elif all(s == "FALSE" for s in child_statuses):
+                    if parent["last_info"].get("incomplete_expansion"):
+                        parent["status"] = "UNKNOWN"
+                        parent["updated_at"] = now_str()
+                        self.log_event({"event": "propagate_UNKNOWN", "node": pid, "reason": "all_shortlisted_OR_children_FALSE"})
+                        break
                     parent["status"] = "FALSE"
                     parent["updated_at"] = now_str()
                     self.log_event({"event": "propagate_FALSE", "node": pid, "reason": "all_OR_children_FALSE"})
@@ -335,11 +340,13 @@ class CampaignDriver:
                             break
                     plys = [self.state["nodes"][cid].get("proven_ply") for cid in parent["children"]]
                     excs = [self.state["nodes"][cid].get("exc_count") for cid in parent["children"]]
+                    unblocked_exc = parent["last_info"].get("unblocked_exc", 0)
+                    unblocked_ply = parent["last_info"].get("unblocked_ply")
                     parent["status"] = "TRUE"
                     if all(p is not None for p in plys):
-                        parent["proven_ply"] = max(plys)
+                        parent["proven_ply"] = max(plys + ([unblocked_ply] if unblocked_ply is not None else []))
                     if all(e is not None for e in excs):
-                        parent["exc_count"] = sum(excs)
+                        parent["exc_count"] = sum(excs) + unblocked_exc
                     parent["updated_at"] = now_str()
                     self.log_event({"event": "propagate_TRUE", "node": pid, "exc_sum": parent["exc_count"]})
                     cur_id = pid
@@ -356,9 +363,8 @@ class CampaignDriver:
             cw = self.state["nodes"][cid]["w"]
             if len(cw) == len(w) + 1:
                 existing_w_moves.add(cw[-1])
-        cands = near2_empty(b, w)
-        if 0 not in set(b) | set(w) and 0 not in cands:
-            cands.append(0)
+        occ = set(b) | set(w)
+        cands = [i for i in range(225) if i not in occ]
         added = 0
         own_w, opp_b = set(w), set(b)
         recent = b[-2:] + w[-2:]
@@ -400,7 +406,8 @@ class CampaignDriver:
             f"Children: {len(node['children'])}",
             "",
         ]
-        if exc is None or exc < EXC_LIMIT:
+        all_white_ok = (not node.get("requires_all_white_replies")) or bool(node["last_info"].get("all_white_expanded"))
+        if exc is not None and exc < EXC_LIMIT and all_white_ok:
             with open(CANDIDATE_PATH, "a") as f:
                 f.write("\n".join(msg) + "\n")
             self.log_event({"event": "CANDIDATE_FLAGGED", "root": root_id, "ply": ply, "exc": exc})
@@ -441,9 +448,13 @@ class CampaignDriver:
             self.log_event({"event": "split_capped", "node": node_id, "stones": stones})
             return
 
-        cands = near2_empty(b, w)
-        if turn == 2 and 0 not in set(b) | set(w) and 0 not in cands:
-            cands.append(0)
+        occ = set(b) | set(w)
+        all_empties = [i for i in range(225) if i not in occ]
+        if turn == 2:
+            cands = all_empties
+        else:
+            cands = near2_empty(b, w)
+            node["last_info"]["incomplete_expansion"] = len(cands) < len(all_empties)
 
         own = set(b) if turn == 1 else set(w)
         opp = set(w) if turn == 1 else set(b)
@@ -542,15 +553,20 @@ class CampaignDriver:
                     if len(b_wins) >= 2:
                         result_status = "TRUE"
                         proven_ply = stones + 2
-                        exc_count = 0 if proven_ply <= 31 else 1
+                        exc_count = 0 if proven_ply <= 31 else (225 - stones)
                         info = {"method": "double_4", "threats": [idx_to_coord(x) for x in b_wins]}
                     elif len(b_wins) == 1:
                         m = b_wins[0]
+                        other_replies = 225 - stones - 1
+                        unblocked_exc = 0 if (stones + 2) <= 31 else other_replies
                         with self.lock:
                             node = self.state["nodes"][node_id]
                             node["status"] = "SPLIT"
                             node["last_info"]["forced_white_reply"] = idx_to_coord(m)
                             node["last_info"]["all_white_expanded"] = True
+                            node["last_info"]["unblocked_exc"] = unblocked_exc
+                            if unblocked_exc > 0:
+                                node["last_info"]["unblocked_ply"] = stones + 2
                             node["updated_at"] = now_str()
                             cid = f"{node_id}__W_{idx_to_coord(m)}"
                             self.add_node(
@@ -584,10 +600,9 @@ class CampaignDriver:
                         exc_count = int(m_some.group(1))
                         proven_ply = 31 if exc_count == 0 else 33
                         info = {"solver": "min_exc_v2", "first": m_some.group(2), "exc": exc_count, "ab": m_some.group(3)}
-                    elif m_none and m_none.group(2) == "false":
-                        result_status = "FALSE"
-                        info = {"solver": "min_exc_v2", "nodes": int(m_none.group(1)), "ab": "false", "reason": "no_<30_exc_near2"}
                     else:
+                        # min_exc_v2 only searches near2 moves, so None (even with ab=false)
+                        # is NOT a full-board refutation; fall through to full-board v298_t1.
                         with self.lock:
                             self.active_workers[node_id]["solver"] = "v298_t1"
                         log_p2 = f"{LOGS_DIR}/{safe_id}_a{attempt}_v298.log"
@@ -641,9 +656,9 @@ class CampaignDriver:
                         proven_ply = int(tp_m.group(1)) if tp_m and int(tp_m.group(1)) > 0 else 33
                         if proven_ply <= 31:
                             exc_count = 0
-                    elif st == "DISPROVED" or (dn_m and int(dn_m.group(1)) == 0):
-                        result_status = "FALSE"
                     else:
+                        # v295 uses restricted threat/Top-K move generation at OR nodes, so
+                        # DISPROVED/BOUNDED_FAIL (dn=0) is NOT a full-board refutation; fall through.
                         if stones >= 16 and not self.stop_event.is_set() and time.time() < STOP_EPOCH - 60:
                             with self.lock:
                                 self.active_workers[node_id]["solver"] = "v298_t1"

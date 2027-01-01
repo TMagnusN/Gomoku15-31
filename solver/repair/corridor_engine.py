@@ -30,6 +30,24 @@ def now_str():
 def c(i):
     return chr(65 + (i % 15)) + str((i // 15) + 1)
 
+_DIRS = ((0, 1), (1, 0), (1, 1), (1, -1))
+
+def has_five(stones):
+    s_set = set(stones)
+    for s in s_set:
+        r, col = divmod(s, 15)
+        for dr, dc in _DIRS:
+            ok = True
+            for k in range(1, 5):
+                nr, nc = r + dr * k, col + dc * k
+                if not (0 <= nr < 15 and 0 <= nc < 15 and (nr * 15 + nc) in s_set):
+                    ok = False
+                    break
+            if ok:
+                return True
+    return False
+
+
 def near_k(stones, occ, k=2):
     res = set()
     for s in stones:
@@ -103,8 +121,16 @@ def exact_endgame_bounds(B, W, H, limit, depth=0, memo=None):
     c_ub = entry["ub"] if entry is not None else None
     c_move = entry["move"] if entry is not None else None
 
+    if H <= 0 or H % 2 == 0:
+        raise ValueError(f"Expected odd H >= 1, got {H}")
     if limit <= 0:
         return (c_lb, c_ub, c_move)
+    if has_five(W) and not has_five(B):
+        _memo_update(memo, key, lb=limit)
+        return (max(c_lb, limit), c_ub, c_move)
+    if has_five(B):
+        _memo_update(memo, key, lb=0, ub=0, move=None)
+        return (0, 0, None)
     if c_lb >= limit:
         return (c_lb, c_ub, c_move)
     if c_ub is not None and c_lb == c_ub:
@@ -324,10 +350,6 @@ class CorridorEngine:
             return EXC_LIMIT
         if n.get("cost_lb") is not None:
             return n["cost_lb"]
-        if n["kind"] == "BLACK" and n["status"] == "SOLVED" and not n.get("children") and n.get("cost") is not None:
-            return n["cost"]
-        if n["kind"] == "MOVE" and n["status"] == "SOLVED" and n.get("cost") is not None:
-            return n["cost"]
         return 0
 
     def _has_pending(self, nid):
@@ -343,10 +365,6 @@ class CorridorEngine:
         if start["kind"] == "BLACK":
             if start["status"] == "DEAD":
                 start["cost_lb"] = EXC_LIMIT
-            elif start["status"] == "SOLVED" and not start.get("children") and start.get("cost") is not None:
-                if start.get("cost_lb") is None or start["cost_lb"] == 0:
-                    if "UPPER_BOUND" not in start.get("note", ""):
-                        start["cost_lb"] = start["cost"]
             if (
                 start["status"] == "SOLVED"
                 and nid in self.roots
@@ -359,6 +377,8 @@ class CorridorEngine:
             cur = nid
         while cur is not None:
             n = self.nodes[cur]
+            if n["status"] == "PRUNED":
+                break
             if n["kind"] == "MOVE":
                 # AND node: prune only when proven lower bounds reach EXC_LIMIT;
                 # solve when proven upper bounds sum to < EXC_LIMIT.
@@ -456,6 +476,8 @@ class CorridorEngine:
             if cn["status"] in ("PENDING", "OPEN", "EXPANDED"):
                 cn["status"] = "PRUNED"
                 self.prune_subtree(cid)
+            elif cn["status"] == "SOLVED":
+                self.prune_subtree(cid)
 
     def prune_other_children(self, bid, win_coord):
         for mid in self.nodes[bid].get("children", []):
@@ -467,9 +489,10 @@ class CorridorEngine:
     def prune_dominated_children(self, bid, win_coord, best_ub):
         for mid in self.nodes[bid].get("children", []):
             mn = self.nodes[mid]
-            if mn["x_coord"] != win_coord and mn["status"] not in ("SOLVED", "DEAD", "PRUNED"):
+            if mn["x_coord"] != win_coord and mn["status"] not in ("DEAD", "PRUNED"):
                 if self._node_lb(mn) >= best_ub:
-                    mn["status"] = "PRUNED"
+                    if mn["status"] != "SOLVED":
+                        mn["status"] = "PRUNED"
                     self.prune_subtree(mid)
 
     def record_candidate(self, root_id):

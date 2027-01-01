@@ -7,6 +7,24 @@ V298 = f"{ROOT}/ug-ref/engine/bin/gomoku_v298_hyper_solver"
 
 def c(i): return chr(65+(i%15))+str((i//15)+1)
 
+_DIRS = ((0, 1), (1, 0), (1, 1), (1, -1))
+
+def has_five(stones):
+    s_set = set(stones)
+    for s in s_set:
+        r, col = divmod(s, 15)
+        for dr, dc in _DIRS:
+            ok = True
+            for k in range(1, 5):
+                nr, nc = r + dr * k, col + dc * k
+                if not (0 <= nr < 15 and 0 <= nc < 15 and (nr * 15 + nc) in s_set):
+                    ok = False
+                    break
+            if ok:
+                return True
+    return False
+
+
 def run_v298(B, W, t, h, maxnodes=25000000, timeout=15):
     try:
         p = subprocess.run([V298,"--bset",",".join(map(c,B)),"--wset",",".join(map(c,W)),"--turn",str(t),"--horizon",str(h),"--tt-bits","18","--maxnodes",str(maxnodes)], capture_output=True, text=True, timeout=timeout)
@@ -38,8 +56,16 @@ def exact_bounds(B, W, H, limit, depth=0):
     c_ub = entry["ub"] if entry is not None else None
     c_move = entry["move"] if entry is not None else None
 
+    if H <= 0 or H % 2 == 0:
+        raise ValueError(f"Expected odd H >= 1, got {H}")
     if limit <= 0:
         return (c_lb, c_ub, c_move)
+    if has_five(W) and not has_five(B):
+        _memo_update(key, lb=limit)
+        return (max(c_lb, limit), c_ub, c_move)
+    if has_five(B):
+        _memo_update(key, lb=0, ub=0, move=None)
+        return (0, 0, None)
     if c_lb >= limit:
         return (c_lb, c_ub, c_move)
     if c_ub is not None and c_lb == c_ub:
