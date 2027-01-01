@@ -521,35 +521,51 @@ class CampaignDriver:
             elif rem_ply <= 0:
                 result_status = "FALSE"
                 info = {"method": "rem_ply_0"}
-            elif turn == 2:
+            elif turn == 1:
                 b_wins = winning_moves_in_one(set(b_set), set(w_set))
-                if len(b_wins) >= 2:
+                if b_wins:
                     result_status = "TRUE"
-                    proven_ply = stones + 2
+                    proven_ply = stones + 1
                     exc_count = 0 if proven_ply <= 31 else 1
-                    info = {"method": "double_4", "threats": [idx_to_coord(x) for x in b_wins]}
-                elif len(b_wins) == 1:
-                    m = b_wins[0]
-                    with self.lock:
-                        node = self.state["nodes"][node_id]
-                        node["status"] = "SPLIT"
-                        node["last_info"]["forced_white_reply"] = idx_to_coord(m)
-                        node["last_info"]["all_white_expanded"] = True
-                        node["updated_at"] = now_str()
-                        cid = f"{node_id}__W_{idx_to_coord(m)}"
-                        self.add_node(
-                            node_id=cid,
-                            name=f"{node['name']} + W:{idx_to_coord(m)}({m}) [forced]",
-                            b=b,
-                            w=w + [m],
-                            turn=1,
-                            priority=node["priority"] - 0.1,
-                            parent_id=node_id,
-                            split_depth=node["split_depth"] + 1,
-                        )
-                        self.save_state()
-                    self.log_event({"event": "forced_white_split", "node": node_id, "reply": idx_to_coord(m)})
-                    return
+                    info = {"method": "black_win_in_1", "move": idx_to_coord(b_wins[0]), "moves": [idx_to_coord(x) for x in b_wins]}
+            elif turn == 2:
+                # Always check the side to move's immediate win before opponent threat shortcuts.
+                w_wins = winning_moves_in_one(set(w_set), set(b_set))
+                if w_wins:
+                    result_status = "FALSE"
+                    info = {"method": "white_win_in_1", "moves": [idx_to_coord(x) for x in w_wins]}
+                elif rem_ply < 2:
+                    result_status = "FALSE"
+                    info = {"method": "rem_ply_lt_2"}
+                else:
+                    b_wins = winning_moves_in_one(set(b_set), set(w_set))
+                    if len(b_wins) >= 2:
+                        result_status = "TRUE"
+                        proven_ply = stones + 2
+                        exc_count = 0 if proven_ply <= 31 else 1
+                        info = {"method": "double_4", "threats": [idx_to_coord(x) for x in b_wins]}
+                    elif len(b_wins) == 1:
+                        m = b_wins[0]
+                        with self.lock:
+                            node = self.state["nodes"][node_id]
+                            node["status"] = "SPLIT"
+                            node["last_info"]["forced_white_reply"] = idx_to_coord(m)
+                            node["last_info"]["all_white_expanded"] = True
+                            node["updated_at"] = now_str()
+                            cid = f"{node_id}__W_{idx_to_coord(m)}"
+                            self.add_node(
+                                node_id=cid,
+                                name=f"{node['name']} + W:{idx_to_coord(m)}({m}) [forced]",
+                                b=b,
+                                w=w + [m],
+                                turn=1,
+                                priority=node["priority"] - 0.1,
+                                parent_id=node_id,
+                                split_depth=node["split_depth"] + 1,
+                            )
+                            self.save_state()
+                        self.log_event({"event": "forced_white_split", "node": node_id, "reply": idx_to_coord(m)})
+                        return
 
             if result_status is None:
                 if turn == 1 and stones >= 20:
