@@ -67,3 +67,7 @@ example : ∃ f : Strategy, f empty empty = (7, 7) ∧ WinsWith f 17 empty empty
 #check Gomoku.within31_if
 #print axioms Gomoku.Rules.no_exceptions_iff
 #print axioms Gomoku.Rules.FewLate.bound
+#check Gomoku.at_most_96_exceptions_ply35
+#print axioms Gomoku.opening_quota_ply35
+#print axioms Gomoku.at_most_96_exceptions_ply35
+#print axioms Gomoku.at_most_96_exceptions_ply35_bound

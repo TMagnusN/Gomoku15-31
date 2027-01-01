@@ -237,6 +237,39 @@ theorem diagonal {n c y : Nat} (h : Quota n (bit 112) (bit 128) c)
   have nw : Quota n (bit 112) (bit 96) c := pull_quota reflect (by decide) ne
   rcases hy with rfl | rfl | rfl | rfl <;> assumption
 
+
+private theorem transport_quotaWith {e n c : Nat} (h : QuotaWith e n b w c)
+    (hb : Rel s b b') (hw : Rel s w w') : QuotaWith e n b' w' c := by
+  induction h generalizing b' w' with
+  | early h => exact .early (transport h hb hw)
+  | extra h => exact .extra (transport h hb hw)
+  | play x fees legal room safe _ ih =>
+    have hbx := hb.place legal.1
+    rw [← Allowances.rename fees s.label]
+    refine QuotaWith.play _ _ (hb.free hw legal) ?_ ?_ ?_
+    · obtain ⟨y, hy⟩ := room
+      exact ⟨_, hbx.free hw hy⟩
+    · intro y hy win
+      exact safe _ (hbx.back.free hw.back hy) ((hw.back.place hy.1).line win)
+    · intro y hy
+      rw [label_fee s fees hy.1]
+      exact ih _ (hbx.back.free hw.back hy) hbx (hw.back.place hy.1).back
+
+private theorem pull_quotaWith (s : Mirror) {e n c : Nat} (hx : x < 225)
+    (h : QuotaWith e n (bit 112) (bit (s.act x)) c) : QuotaWith e n (bit 112) (bit x) c := by
+  have center : Rel s (bit 112) (bit 112) := by
+    simpa only [s.center] using (on_singleton (x := 112) s (by decide))
+  exact transport_quotaWith h center (on_singleton s hx).back
+
+/-- Each diagonal neighbour has the same generalised bound on late sequences. -/
+theorem diagonalWith {e n c y : Nat} (h : QuotaWith e n (bit 112) (bit 128) c)
+    (hy : y = 96 ∨ y = 98 ∨ y = 126 ∨ y = 128) :
+    QuotaWith e n (bit 112) (bit y) c := by
+  have sw : QuotaWith e n (bit 112) (bit 126) c := pull_quotaWith reflect (by decide) h
+  have ne : QuotaWith e n (bit 112) (bit 98) c := pull_quotaWith transpose (by decide) sw
+  have nw : QuotaWith e n (bit 112) (bit 96) c := pull_quotaWith reflect (by decide) ne
+  rcases hy with rfl | rfl | rfl | rfl <;> assumption
+
 end Opening
 
 /-- Move a strategy from a representative back to an actual first reply. -/

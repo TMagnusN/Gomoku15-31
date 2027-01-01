@@ -58,5 +58,25 @@ theorem Quota.win {n b w c : Nat} (h : Quota n b w c) : Wins (n + 1) b w := by
   | extra h => exact h
   | play x fees legal room safe _ ih => exact advance legal room safe ih
 
-end Gomoku
 
+/-- Generalised quota: Black has n scheduled stones left, and at most c
+    histories of White's next n − 1 replies may use up to e additional
+    Black stones (e = 1 is ply 33; e = 2 is ply 35). -/
+inductive QuotaWith (e : Nat) : Nat → Nat → Nat → Nat → Prop where
+  | early {n b w} (h : Wins n b w) : QuotaWith e n b w 0
+  | extra {b w} (h : Wins (e + 1) b w) : QuotaWith e 1 b w 1
+  | play {n b w} (x : Nat) (fees : Allowances) (legal : Free b w x)
+      (room : ∃ y, Free (put b x) w y)
+      (safe : ∀ y, Free (put b x) w y → ¬ Five (put w y))
+      (next : ∀ y, Free (put b x) w y →
+        QuotaWith e (n + 1) (put b x) (put w y) (fees.fee y)) :
+      QuotaWith e (n + 2) b w fees.total
+
+theorem QuotaWith.win {e n b w c : Nat} (h : QuotaWith e n b w c) : Wins (n + e) b w := by
+  induction h with
+  | early h => exact h.more (Nat.le_add_right _ _)
+  | extra h => simpa [Nat.add_comm] using h
+  | play x fees legal room safe _ ih =>
+    simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using advance legal room safe ih
+
+end Gomoku
