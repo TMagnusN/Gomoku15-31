@@ -233,6 +233,133 @@ class TestDriverSelfReview(unittest.TestCase):
         drv.propagate_up(bn["children"][-1])
         self.assertEqual(bn["status"], "UNKNOWN")
 
+    def test_both_have_five_white_takes_precedence_in_driver_and_bounds(self):
+        """Per Gomoku/Rules.lean:48-50 & Exceptions.lean:23 (¬ Five w ∧ (Five b ∨ ...)), White five wins."""
+        b5 = [driver.coord_to_idx(c) for c in ("H8", "I8", "J8", "K8", "L8")]
+        w5 = [driver.coord_to_idx(c) for c in ("A1", "B1", "C1", "D1", "E1")]
+
+        drv = driver.CampaignDriver()
+        drv.add_node("both5", "both have five", b5, w5, turn=1, priority=1)
+        drv.solve_node("both5")
+        self.assertEqual(drv.state["nodes"]["both5"]["status"], "FALSE")
+        self.assertEqual(drv.state["nodes"]["both5"]["last_info"]["method"], "white_5")
+
+        for fn, memo_kw in (
+            (ce.exact_endgame_bounds, {"memo": {}}),
+            (check_j10_all4.exact_bounds, {}),
+            (check_a16_f10_cost.exact_bounds, {}),
+        ):
+            check_j10_all4.memo.clear()
+            check_a16_f10_cost.memo.clear()
+            lb, ub, mv = fn(b5, w5, 3, 30, **memo_kw)
+            self.assertGreaterEqual(lb, 30)
+            self.assertIsNone(ub)
+            self.assertIsNone(mv)
+
+    def test_black_win_in_1_at_ply33_counts_one_exception(self):
+        """At stones=32 (turn=1, ply 33), black_win_in_1 counts exactly 1 exception."""
+        b_core = [driver.coord_to_idx(c) for c in ("A1", "B1", "C1", "D1")]
+        w_core = [driver.coord_to_idx(c) for c in ("A3", "C3", "E3", "G3")]
+        b, w = self._board_31_stones(b_core, w_core)
+        # Add one extra White stone (16 B, 16 W = 32 stones, Black to move at ply 33).
+        used = set(b) | set(w) | {driver.coord_to_idx("E1")}
+        extra_w = next(i for i in range(60, 120) if i not in used)
+        w32 = w + [extra_w]
+        self.assertEqual(len(b) + len(w32), 32)
+        self.assertFalse(driver.has_five(set(w32)))
+
+        drv = driver.CampaignDriver()
+        drv.add_node("bwin32", "win in 1 at 32 stones", b, w32, turn=1, priority=1)
+        drv.solve_node("bwin32")
+        node = drv.state["nodes"]["bwin32"]
+        self.assertEqual(node["status"], "TRUE")
+        self.assertEqual(node["last_info"]["method"], "black_win_in_1")
+        self.assertEqual(node["proven_ply"], 33)
+        self.assertEqual(node["exc_count"], 1)
+
+    def test_exact_bounds_finds_black_win_in_1_without_calling_v298_on_five(self):
+        """When Black has an immediate win-in-1, exact_endgame_bounds returns (0, 0, move) even if v298 would timeout or fail on B+[x]."""
+        b_c4 = [0, 1, 2, 3]          # A1..D1 -> wins at E1 (4)
+        w_o4 = [112, 113, 114, 115]  # H8..K8 -> White threatens G8/L8
+
+        # Simulate root v298 timeout; the H>=3 expansion must detect has_five(B+[x]) directly
+        # instead of passing a 5-in-a-row board to v298(turn=2), which returns answer=FALSE.
+        with mock.patch.object(ce, "run_v298", side_effect=[("TIMEOUT", "root_to")]):
+            lb, ub, mv = ce.exact_endgame_bounds(b_c4, w_o4, 3, 30, memo={})
+        self.assertEqual((lb, ub, mv), (0, 0, "E1"))
+
+        check_j10_all4.memo.clear()
+        with mock.patch.object(check_j10_all4, "run_v298", side_effect=["TIMEOUT"]):
+            self.assertEqual(check_j10_all4.exact_bounds(b_c4, w_o4, 3, 30), (0, 0, "E1"))
+
+        check_a16_f10_cost.memo.clear()
+        with mock.patch.object(check_a16_f10_cost, "run_v298", side_effect=["TIMEOUT"]):
+            self.assertEqual(check_a16_f10_cost.exact_bounds(b_c4, w_o4, 3, 30), (0, 0, "E1"))
+
+    def test_process_node_checks_terminal_five_before_solvers(self):
+        """CorridorEngine.process_node must mark White five DEAD and Black five SOLVED(0) before calling v295/v298."""
+        orig_state = ce.STATE_PATH
+        orig_status = ce.STATUS_PATH
+        orig_cand = ce.CAND_PATH
+        ce.STATE_PATH = os.path.join(self.tmp.name, "ce_state.json")
+        ce.STATUS_PATH = os.path.join(self.tmp.name, "ce_status.md")
+        ce.CAND_PATH = os.path.join(self.tmp.name, "ce_cand.json")
+        try:
+            eng = ce.CorridorEngine()
+            b7 = [112, 113, 114, 115, 150, 152, 154]
+            w7_five = [0, 1, 2, 3, 4, 180, 182]
+            eng.add_black_node("w5_node", b7, w7_five)
+            with mock.patch.object(ce, "run_v295", side_effect=AssertionError("v295 should not run")),                  mock.patch.object(ce, "run_v298", side_effect=AssertionError("v298 should not run")):
+                eng.process_node(eng.nodes["w5_node"])
+            self.assertEqual(eng.nodes["w5_node"]["status"], "DEAD")
+            self.assertEqual(eng.nodes["w5_node"]["cost_lb"], ce.EXC_LIMIT)
+
+            b7_five = [112, 113, 114, 115, 116, 150, 152]
+            w7_no5 = [0, 1, 2, 3, 180, 182, 184]
+            eng.add_black_node("b5_node", b7_five, w7_no5)
+            with mock.patch.object(ce, "run_v295", side_effect=AssertionError("v295 should not run")),                  mock.patch.object(ce, "run_v298", side_effect=AssertionError("v298 should not run")):
+                eng.process_node(eng.nodes["b5_node"])
+            self.assertEqual(eng.nodes["b5_node"]["status"], "SOLVED")
+            self.assertEqual(eng.nodes["b5_node"]["cost"], 0)
+            self.assertEqual(eng.nodes["b5_node"]["cost_lb"], 0)
+        finally:
+            ce.STATE_PATH = orig_state
+            ce.STATUS_PATH = orig_status
+            ce.CAND_PATH = orig_cand
+
+    def test_prune_other_children_prunes_pending_under_solved_sibling(self):
+        """prune_other_children must also prune PENDING descendants under an already-SOLVED sibling MOVE."""
+        orig_state = ce.STATE_PATH
+        orig_cand = ce.CAND_PATH
+        ce.STATE_PATH = os.path.join(self.tmp.name, "ce_prune_other.json")
+        ce.CAND_PATH = os.path.join(self.tmp.name, "ce_prune_other_cand.json")
+        try:
+            eng = ce.CorridorEngine()
+            eng.nodes = {}
+            eng.roots = ["r"]
+            eng.add_black_node("r", [112], [128])
+            eng.add_move_node("r__B_G8", "r", 111, [112, 111], [128], [113])
+            eng.add_move_node("r__B_H9", "r", 127, [112, 127], [128], [114])
+            # Under sibling r__B_H9, child is SOLVED with an unpruned PENDING grandchild
+            child_h9 = "r__B_H9__W_J8"
+            eng.nodes["r__B_H9"]["status"] = "SOLVED"
+            eng.nodes["r__B_H9"]["cost"] = 5
+            eng.nodes[child_h9]["status"] = "SOLVED"
+            eng.nodes[child_h9]["cost"] = 5
+            eng.add_move_node(f"{child_h9}__B_K9", child_h9, 130, [112, 127, 130], [128, 114], [131])
+            grandchild = f"{child_h9}__B_K9__W_L9"
+            self.assertEqual(eng.nodes[grandchild]["status"], "PENDING")
+
+            # Now r__B_G8 wins with cost 0 at root
+            eng.nodes["r__B_G8__W_I8"]["status"] = "SOLVED"
+            eng.nodes["r__B_G8__W_I8"]["cost"] = 0
+            eng.nodes["r__B_G8__W_I8"]["cost_lb"] = 0
+            eng.propagate("r__B_G8__W_I8")
+            self.assertEqual(eng.nodes[grandchild]["status"], "PRUNED")
+        finally:
+            ce.STATE_PATH = orig_state
+            ce.CAND_PATH = orig_cand
+
     def test_handle_root_true_skips_candidate_when_exc_is_none(self):
         """_handle_root_true must not write CANDIDATE when exc_count is None."""
         drv = driver.CampaignDriver()

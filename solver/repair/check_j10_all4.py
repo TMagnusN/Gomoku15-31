@@ -60,7 +60,7 @@ def exact_bounds(B, W, H, limit, depth=0):
         raise ValueError(f"Expected odd H >= 1, got {H}")
     if limit <= 0:
         return (c_lb, c_ub, c_move)
-    if has_five(W) and not has_five(B):
+    if has_five(W):
         _memo_update(key, lb=limit)
         return (max(c_lb, limit), c_ub, c_move)
     if has_five(B):
@@ -108,6 +108,10 @@ def exact_bounds(B, W, H, limit, depth=0):
 
     occ = set(B) | set(W)
     empties = [i for i in range(225) if i not in occ]
+    for x in empties:
+        if has_five(B + [x]):
+            _memo_update(key, lb=0, ub=0, move=c(x))
+            return (0, 0, c(x))
     with ThreadPoolExecutor(max_workers=7) as ex:
         pass_res = list(ex.map(lambda x: run_v298(B+[x], W, 1, H-2, timeout=12), empties))
     pass_ok = [x for x, r in zip(empties, pass_res) if not (r == "FALSE" and search_limit <= len(empties) - 1)]

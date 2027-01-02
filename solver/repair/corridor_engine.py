@@ -125,7 +125,7 @@ def exact_endgame_bounds(B, W, H, limit, depth=0, memo=None):
         raise ValueError(f"Expected odd H >= 1, got {H}")
     if limit <= 0:
         return (c_lb, c_ub, c_move)
-    if has_five(W) and not has_five(B):
+    if has_five(W):
         _memo_update(memo, key, lb=limit)
         return (max(c_lb, limit), c_ub, c_move)
     if has_five(B):
@@ -173,6 +173,10 @@ def exact_endgame_bounds(B, W, H, limit, depth=0, memo=None):
 
     occ = set(B) | set(W)
     empties = [i for i in range(225) if i not in occ]
+    for x in empties:
+        if has_five(B + [x]):
+            _memo_update(memo, key, lb=0, ub=0, move=c(x))
+            return (0, 0, c(x))
     with ThreadPoolExecutor(max_workers=7) as ex:
         pass_res = list(ex.map(lambda x: run_v298(B + [x], W, 1, H - 2, sec=8), empties))
     # Only drop moves proven FALSE at the PASS-gate (when search_limit <= len(empties) - 1); keep TRUE/UNK/TIMEOUT.
@@ -482,8 +486,9 @@ class CorridorEngine:
     def prune_other_children(self, bid, win_coord):
         for mid in self.nodes[bid].get("children", []):
             mn = self.nodes[mid]
-            if mn["x_coord"] != win_coord and mn["status"] not in ("SOLVED", "DEAD", "PRUNED"):
-                mn["status"] = "PRUNED"
+            if mn["x_coord"] != win_coord and mn["status"] not in ("DEAD", "PRUNED"):
+                if mn["status"] != "SOLVED":
+                    mn["status"] = "PRUNED"
                 self.prune_subtree(mid)
 
     def prune_dominated_children(self, bid, win_coord, best_ub):
@@ -517,6 +522,25 @@ class CorridorEngine:
         B, W, ply, H = n["B"], n["W"], n["ply"], n["H31"]
         t0 = time.time()
         print(f"[{now_str()}] Expanding {nid} (ply={ply}, H31={H}, pen={n['depth_pen']})", flush=True)
+
+        # Terminal five-in-a-row guard (matches Gomoku/Rules.lean: ¬ Five w ∧ (Five b ∨ ...))
+        if has_five(W):
+            n["status"] = "DEAD"
+            n["cost_lb"] = EXC_LIMIT
+            n["note"] = "terminal: White already has five"
+            self.stats["dead"] += 1
+            print("  -> DEAD (White already has five)", flush=True)
+            self.propagate(nid)
+            return
+        if has_five(B):
+            n["status"] = "SOLVED"
+            n["cost"] = 0
+            n["cost_lb"] = 0
+            n["note"] = "terminal: Black already has five"
+            self.stats["proved0"] += 1
+            print("  -> SOLVED (Black already has five, cost=0)", flush=True)
+            self.propagate(nid)
+            return
 
         # Step A: Quick v295 ply-31 proof check (sec=5)
         st, line = run_v295(B, W, 1, H, sec=5)

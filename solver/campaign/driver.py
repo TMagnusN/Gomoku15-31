@@ -521,12 +521,12 @@ class CampaignDriver:
 
         try:
             b_set, w_set = set(b), set(w)
-            if has_five(b_set):
-                result_status, proven_ply, exc_count = "TRUE", stones, (0 if stones <= 31 else 1)
-                info = {"method": "terminal_5"}
-            elif has_five(w_set):
+            if has_five(w_set):
                 result_status = "FALSE"
                 info = {"method": "white_5"}
+            elif has_five(b_set):
+                result_status, proven_ply, exc_count = "TRUE", stones, (0 if stones <= 31 else 1)
+                info = {"method": "terminal_5"}
             elif rem_ply <= 0:
                 result_status = "FALSE"
                 info = {"method": "rem_ply_0"}
