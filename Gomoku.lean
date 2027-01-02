@@ -141,4 +141,50 @@ theorem at_most_120_exceptions :
       ByHistory 16 (· ∈ exceptions) empty empty :=
   histories_from_empty opening_quota
 
+
+private def diagonalFees_ply35 : Allowances :=
+  [(96, 24), (98, 24), (126, 24), (128, 24)]
+
+/-- Under a relaxed 35-ply deadline for exception lines (different from `opening_quota`,
+    which enforces a 33-ply deadline), at most 96 exception histories (24 per diagonal)
+    fail to win by ply 31, and every line wins by ply 35. -/
+theorem opening_quota_ply35 : QuotaWith 2 16 0 0 96 := by
+  have first : Free 0 0 112 := by unfold Free; decide +kernel
+  refine QuotaWith.play (n := 14) 112 diagonalFees_ply35 first ?_ ?_ ?_
+  · exact ⟨0, by unfold Free; decide +kernel⟩
+  · intro y _
+    rw [show put 0 y = bit y from Nat.zero_or _]
+    exact no_single_five _
+  · intro y hy
+    rw [show put 0 112 = bit 112 from Nat.zero_or _] at hy ⊢
+    rw [show put 0 y = bit y from Nat.zero_or _]
+    have ne : y ≠ 112 := by
+      intro eq
+      exact Bool.noConfusion (((bit_spec _ _).mpr eq.symm).symm.trans hy.2.1)
+    by_cases diag : y = 96 ∨ y = 98 ∨ y = 126 ∨ y = 128
+    · have paid : diagonalFees_ply35.fee y = 24 := by
+        rcases diag with rfl | rfl | rfl | rfl <;> decide +kernel
+      rw [paid]
+      exact Opening.diagonalWith Slant.diagonal_quota_ply35 diag
+    · have free : diagonalFees_ply35.fee y = 0 := by
+        simp only [diagonalFees_ply35, Allowances.fee]
+        repeat' first | split | omega
+      have cap : allowance y = 15 := by simp [allowance, diag]
+      rw [free]
+      have win := complete.answer y hy.1 ne
+      rw [cap] at win
+      exact .early win
+
+/-- Relaxed-deadline theorem (distinct from `at_most_120_exceptions`): a single
+    strategy wins by ply 31 except for at most 96 sequences of White's first
+    fifteen moves (24 per diagonal reply), and every exception wins by ply 35. -/
+theorem at_most_96_exceptions_ply35 :
+    ∃ exceptions : List History, exceptions.length ≤ 96 ∧
+      (∀ plays ∈ exceptions, plays.length = 15) ∧
+      ByHistoryWith 4 16 (· ∈ exceptions) empty empty :=
+  histories_from_empty_with opening_quota_ply35
+
+theorem at_most_96_exceptions_ply35_bound : Force 35 .black empty empty :=
+  FewLateWith.bound at_most_96_exceptions_ply35
+
 end Gomoku

@@ -99,6 +99,17 @@ theorem schedule : Schedule 15 after02
 
 theorem via_main : after02.Win 16 := schedule.win
 
+
+/-- Under a relaxed 35-ply deadline for exception lines (2 extra Black moves),
+    at most 24 sequences of White's next six replies require extra moves. -/
+theorem final_quota_ply35 : QuotaWith 2 7 after18.black after18.white 24 := by
+  rw [← ending35_count]
+  exact Ending.soundWith (step17.next (by decide +kernel)) (by decide +kernel)
+
+theorem diagonal_quota_ply35 : QuotaWith 2 15 (bit 112) (bit 128) 24 :=
+  step03.keepWith <| step05.keepWith <| step07.keepWith <| step09.keepWith <|
+  step11.keepWith <| step13.keepWith <| step15.keepWith <| step17.keepWith final_quota_ply35
+
 end Gomoku.Slant
 
 namespace Gomoku

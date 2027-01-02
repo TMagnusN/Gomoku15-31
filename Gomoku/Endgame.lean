@@ -333,4 +333,77 @@ def ending : Ending :=
 
 theorem ending_count : Ending.count 7 ending = 30 := by decide +kernel
 
+
+/-!
+Ply-35 variant (relaxed deadline for exception lines: Wins 3 at n = 1).
+Only two branches of `afterJ5G4` change:
+- `W: 130 (K9)`: drops from 6 exceptions to 1 exception (`afterJ5G4E7_35`).
+- `W: 129 (J9)`: drops from 3 exceptions to 2 exceptions (`afterJ5G4F7_35`).
+Total per diagonal drops from 30 to 24 (96 total across the 4 diagonals).
+-/
+
+private def leafE9_35 (mask : Nat) : Ending :=
+  .last 124 (.join
+               (.group mask 79 (.join (.threat 64 514) (.threat 139 529)))
+               (.join
+                  (.single 64 139 (.join (.threat 79 529) (.threat 154 544)))
+                  (.join
+                     (.single 79 140 (.join (.threat 108 783) (.threat 188 799)))
+                     (.single 139 140 (.join (.threat 108 783) (.threat 188 799))))))
+
+private def afterJ5G4E7_35 : Ending :=
+  .move 114 (some (.threat 115 111))
+    [(115, .move 129 (some (.join
+                              (.group 0x1ffffffffffffc7ff87fe5ff81ff03ff03fefffdfffffffffffffffff 84
+                                 (.join (.threat 69 519) (.threat 144 534)))
+                              (.join
+                                 (.single 69 144 (.join (.threat 84 534) (.threat 159 549)))
+                                 (.single 84 159 (.join (.threat 144 549) (.threat 160 156))))))
+               [(144, .move 109 (some (.threat 93 768))
+                          [(93, leafE9_35 0x1ffffffffffffc7ff87fe57f80ff01ff01fff7ffeffffffffffffffff)])])]
+
+private def afterJ5G4F7_35 : Ending :=
+  .move 115 (some (.threat 114 111))
+    [(114, .move 131 (some (.join
+                              (.group 0x1ffffffffffffc7ff87f75ff41ff03ff03ff7fff7ffffffffffffffff 83
+                                 (.join (.threat 67 742) (.threat 147 758)))
+                              (.single 67 147 (.join (.threat 83 758) (.threat 163 774)))))
+               [(83, .move 109 (some (.threat 93 768))
+                         [(93, leafE9_35 0x1ffffffffffffc7ff87ff57f40ff01ff01ff77ffeffffffffffffffff)]),
+                (147, .move 109 (some (.threat 93 768))
+                          [(93, leafE9_35 0x1ffffffffffffc7ff87f757f40ff01ff01fff7ffeffffffffffffffff)])])]
+
+private def afterJ5G4_35 : Ending :=
+  match afterJ5G4 with
+  | .move x a _ =>
+    .move x a
+      [(82, afterJ5G4H10),
+       (124, afterJ5G4K7),
+       (139, afterJ5G4K6),
+       (187, afterJ5G4H3),
+       (123, afterJ5G4L7),
+       (68, afterJ5G4G11),
+       (159, afterJ5G4F5),
+       (130, afterJ5G4E7_35),
+       (50, afterJ5G4J12),
+       (65, afterJ5G4J11),
+       (54, afterJ5G4F12),
+       (80, afterJ5G4J10),
+       (203, afterJ5G4G2),
+       (129, afterJ5G4F7_35),
+       (219, afterJ5G4F1)]
+  | other => other
+
+private def afterJ5_35 : Ending :=
+  match afterJ5 with
+  | .move x a _ => .move x a [(173, afterJ5G4_35)]
+  | other => other
+
+def ending35 : Ending :=
+  match ending with
+  | .move x a _ => .move x a [(155, afterJ5_35), (159, afterF5)]
+  | other => other
+
+theorem ending35_count : Ending.count 7 ending35 = 24 := by decide +kernel
+
 end Gomoku.Slant

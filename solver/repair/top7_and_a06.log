@@ -1,0 +1,23 @@
+=== 1. Testing top 7 pos12 ply-17 close hits (v295 ply-33 rem=16, 35s each) ===
+  H11_H10 + B:J13   : [OPEN     ] STATUS=TIMEOUT pn=19 dn=5528 rem_ply=16 total_ply=-1 first=- nodes=3379200 tt=1817612 vct=258484 es=4563742 m18g=24340 seconds=35.012
+  H11_H10 + B:F9    : [OPEN     ] STATUS=TIMEOUT pn=4 dn=6898 rem_ply=16 total_ply=-1 first=- nodes=3039232 tt=1758722 vct=459915 es=4524663 m18g=30241 seconds=35.0015
+  H11_H10 + B:E8    : [OPEN     ] STATUS=TIMEOUT pn=3 dn=2 rem_ply=16 total_ply=-1 first=- nodes=2871296 tt=1704198 vct=320485 es=3805869 m18g=24368 seconds=35.0291
+  H11_H10 + B:I12   : [OPEN     ] STATUS=TIMEOUT pn=6 dn=6559 rem_ply=16 total_ply=-1 first=- nodes=6246400 tt=1506404 vct=138836 es=3247068 m18g=15910 seconds=35.0035
+  K8_L8   + B:F9    : [OPEN     ] STATUS=TIMEOUT pn=5 dn=3240 rem_ply=16 total_ply=-1 first=- nodes=2609152 tt=1625514 vct=332715 es=3770435 m18g=25750 seconds=35.0002
+  J7_K6   + B:F9    : [DISPROVED] STATUS=BOUNDED_FAIL pn=1000000000 dn=0 rem_ply=16 total_ply=-1 first=- nodes=880977 tt=742134 vct=78934 es=1297013 m18g=7350 seconds=10.7642
+  K6_J7   + B:F9    : [DISPROVED] STATUS=BOUNDED_FAIL pn=1000000000 dn=0 rem_ply=16 total_ply=-1 first=- nodes=2747184 tt=1663124 vct=271401 es=3673897 m18g=22747 seconds=33.1571
+
+=== 2. Scanning after06 (ply 7) all near2 moves (v295 ply-31 rem=24, 4s each) ===
+after06 near2=47. Top 12 by pn:
+  B:I5( 68) [OPEN     ] STATUS=TIMEOUT pn=1 dn=3 rem_ply=24 total_ply=-1 first=- nodes=315392 tt=271483 vct=21833 es=383458 m18g=3265 seconds=4.00227
+  B:J5( 69) [OPEN     ] STATUS=TIMEOUT pn=1 dn=3 rem_ply=24 total_ply=-1 first=- nodes=323584 tt=294571 vct=19809 es=453364 m18g=2515 seconds=4.0274
+  B:K5( 70) [OPEN     ] STATUS=TIMEOUT pn=1 dn=3 rem_ply=24 total_ply=-1 first=- nodes=323584 tt=297955 vct=20351 es=551823 m18g=1757 seconds=4.00492
+  B:K6( 85) [OPEN     ] STATUS=TIMEOUT pn=1 dn=3 rem_ply=24 total_ply=-1 first=- nodes=348160 tt=317435 vct=28392 es=512952 m18g=2259 seconds=4.02881
+  B:K8(115) [OPEN     ] STATUS=TIMEOUT pn=1 dn=3 rem_ply=24 total_ply=-1 first=- nodes=323584 tt=276134 vct=21548 es=346718 m18g=4028 seconds=4.0485
+  B:K9(130) [OPEN     ] STATUS=TIMEOUT pn=1 dn=3 rem_ply=24 total_ply=-1 first=- nodes=319488 tt=287313 vct=36393 es=477146 m18g=3960 seconds=4.035
+  B:J10(144) [OPEN     ] STATUS=TIMEOUT pn=1 dn=3 rem_ply=24 total_ply=-1 first=- nodes=290816 tt=275242 vct=32491 es=431545 m18g=3544 seconds=4.04539
+  B:K11(160) [OPEN     ] STATUS=TIMEOUT pn=1 dn=3 rem_ply=24 total_ply=-1 first=- nodes=319488 tt=293582 vct=32236 es=464740 m18g=2868 seconds=4.04779
+  B:E12(169) [OPEN     ] STATUS=TIMEOUT pn=1 dn=3 rem_ply=24 total_ply=-1 first=- nodes=319488 tt=280467 vct=20196 es=442224 m18g=1968 seconds=4.04555
+  B:F12(170) [OPEN     ] STATUS=TIMEOUT pn=1 dn=3 rem_ply=24 total_ply=-1 first=- nodes=319488 tt=273209 vct=13784 es=422645 m18g=1487 seconds=4.01469
+  B:K12(175) [OPEN     ] STATUS=TIMEOUT pn=1 dn=3 rem_ply=24 total_ply=-1 first=- nodes=360448 tt=323502 vct=50632 es=470600 m18g=4734 seconds=4.03678
+  B:I8(113) [OPEN     ] STATUS=TIMEOUT pn=4 dn=702 rem_ply=24 total_ply=-1 first=- nodes=331776 tt=309610 vct=32414 es=511775 m18g=2939 seconds=4.0376

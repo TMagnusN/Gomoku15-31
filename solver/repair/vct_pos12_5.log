@@ -1,0 +1,23 @@
+=== pos12 + H11_H10 [19.3s] near2=61, pass_ok=24, p33_PROVED=0, close=5 ===
+  close B:J13(189): pn=3 dn=666 | STATUS=TIMEOUT pn=3 dn=666 rem_ply=16 total_ply=-1 first=- nodes=262144 tt=218188 vct=26569 es=352572 m18g=1974 seconds=3.01354
+  close B:F9(125): pn=4 dn=6898 | STATUS=TIMEOUT pn=4 dn=6898 rem_ply=16 total_ply=-1 first=- nodes=143360 tt=122875 vct=14806 es=208934 m18g=1074 seconds=3.049
+  close B:E8(109): pn=5 dn=724 | STATUS=TIMEOUT pn=5 dn=724 rem_ply=16 total_ply=-1 first=- nodes=151552 tt=137489 vct=10727 es=206848 m18g=1317 seconds=3.10265
+  close B:D9(123): pn=7 dn=841 | STATUS=TIMEOUT pn=7 dn=841 rem_ply=16 total_ply=-1 first=- nodes=172032 tt=156353 vct=11298 es=247765 m18g=1362 seconds=3.04575
+  close B:I12(173): pn=8 dn=3264 | STATUS=TIMEOUT pn=8 dn=3264 rem_ply=16 total_ply=-1 first=- nodes=282624 tt=242017 vct=25576 es=397651 m18g=2815 seconds=3.02147
+=== pos12 + K6_J7 [18.1s] near2=67, pass_ok=19, p33_PROVED=0, close=4 ===
+  close B:F9(125): pn=6 dn=385 | STATUS=TIMEOUT pn=6 dn=385 rem_ply=16 total_ply=-1 first=- nodes=135168 tt=114481 vct=10500 es=198392 m18g=788 seconds=3.10425
+  close B:E7(94): pn=9 dn=315 | STATUS=TIMEOUT pn=9 dn=315 rem_ply=16 total_ply=-1 first=- nodes=139264 tt=117447 vct=6508 es=187811 m18g=679 seconds=3.11177
+  close B:E9(124): pn=9 dn=386 | STATUS=TIMEOUT pn=9 dn=386 rem_ply=16 total_ply=-1 first=- nodes=143360 tt=119814 vct=9794 es=207373 m18g=798 seconds=3.04427
+  close B:K7(100): pn=10 dn=409 | STATUS=TIMEOUT pn=10 dn=409 rem_ply=16 total_ply=-1 first=- nodes=147456 tt=126416 vct=11717 es=200066 m18g=1238 seconds=3.00479
+=== pos12 + J7_K6 [20.0s] near2=67, pass_ok=27, p33_PROVED=0, close=4 ===
+  close B:F9(125): pn=5 dn=356 | STATUS=TIMEOUT pn=5 dn=356 rem_ply=16 total_ply=-1 first=- nodes=126976 tt=106779 vct=9158 es=191673 m18g=693 seconds=3.07348
+  close B:I12(173): pn=7 dn=379 | STATUS=TIMEOUT pn=7 dn=379 rem_ply=16 total_ply=-1 first=- nodes=147456 tt=129507 vct=10562 es=222254 m18g=999 seconds=3.00407
+  close B:D9(123): pn=8 dn=358 | STATUS=TIMEOUT pn=8 dn=358 rem_ply=16 total_ply=-1 first=- nodes=131072 tt=110527 vct=10273 es=183608 m18g=796 seconds=3.05211
+  close B:E9(124): pn=8 dn=368 | STATUS=TIMEOUT pn=8 dn=368 rem_ply=16 total_ply=-1 first=- nodes=143360 tt=118799 vct=10335 es=203759 m18g=803 seconds=3.0112
+=== pos12 + K8_L8 [22.7s] near2=69, pass_ok=31, p33_PROVED=0, close=8 ===
+  close B:F9(125): pn=4 dn=786 | STATUS=TIMEOUT pn=4 dn=786 rem_ply=16 total_ply=-1 first=- nodes=233472 tt=192295 vct=19095 es=375463 m18g=1428 seconds=3.0132
+  close B:I6(83): pn=6 dn=368 | STATUS=TIMEOUT pn=6 dn=368 rem_ply=16 total_ply=-1 first=- nodes=135168 tt=117656 vct=6380 es=215817 m18g=623 seconds=3.00931
+  close B:K5(70): pn=6 dn=379 | STATUS=TIMEOUT pn=6 dn=379 rem_ply=16 total_ply=-1 first=- nodes=151552 tt=129258 vct=7558 es=243719 m18g=709 seconds=3.00643
+  close B:I12(173): pn=8 dn=716 | STATUS=TIMEOUT pn=8 dn=716 rem_ply=16 total_ply=-1 first=- nodes=311296 tt=243624 vct=16571 es=415654 m18g=1493 seconds=3.0257
+  close B:E8(109): pn=9 dn=357 | STATUS=TIMEOUT pn=9 dn=357 rem_ply=16 total_ply=-1 first=- nodes=131072 tt=113107 vct=18233 es=179528 m18g=1318 seconds=3.03068
+=== pos12 + L8_K8 [11.5s] near2=69, pass_ok=9, p33_PROVED=0, close=0 ===
